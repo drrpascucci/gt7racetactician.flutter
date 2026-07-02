@@ -17,11 +17,12 @@ class LapTableValueCell extends StatelessWidget {
       ),
       child: Text(
         value,
+        textAlign: TextAlign.end,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
         style: TextStyle(
           color: color ?? Colors.white,
-          fontSize: compact ? 18 : 20,
+          fontSize: compact ? 16 : 20,
           fontWeight: FontWeight.bold,
         ),
       ),

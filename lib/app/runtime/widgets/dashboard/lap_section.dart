@@ -121,8 +121,8 @@ class LapTableLayout {
   ];
 
   Map<int, TableColumnWidth> get columnWidths => const {
-    0: FixedColumnWidth(34),
-    1: FixedColumnWidth(38),
+    0: FixedColumnWidth(50),
+    1: FixedColumnWidth(60),
     2: FlexColumnWidth(2.4),
     3: FlexColumnWidth(1.8),
     4: FlexColumnWidth(2.0),
@@ -165,12 +165,13 @@ List<Widget> buildLapTableCells({
       compact: compactCells,
     ),
     LapTableValueCell(
-      averageDeltaValue,
+      lap.complete ?
+      averageDeltaValue : "UPD",
       color: averageDeltaTone,
       compact: compactCells,
     ),
     LapTableValueCell(
-      raceDeltaValue,
+      lap.complete ? raceDeltaValue : "UPD",
       color: raceDeltaTone,
       compact: compactCells,
     ),

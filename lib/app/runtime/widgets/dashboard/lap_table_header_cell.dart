@@ -11,12 +11,13 @@ class LapTableHeaderCell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: Gt7Spacing.xs,
-        vertical: Gt7Spacing.xs,
+      padding: EdgeInsets.symmetric(
+        horizontal: compact ? Gt7Spacing.xs : Gt7Spacing.sm,
+        vertical: compact ? Gt7Spacing.xs : Gt7Spacing.sm,
       ),
       child: Text(
         label.toUpperCase(),
+        textAlign: TextAlign.end,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
         style: TextStyle(
