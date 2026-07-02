@@ -144,8 +144,9 @@ class DebugTelemetryPanel extends StatelessWidget {
                     speedMultiplier: config.replaySpeedMultiplier,
                   );
 
-
-
+                  if (context.mounted) {
+                    Navigator.of(context).pop();
+                  }
                 },
                 label: 'Replay last session',
               ),

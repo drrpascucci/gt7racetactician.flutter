@@ -26,7 +26,7 @@ class DashboardTopBar extends StatelessWidget {
         ? packet.minAlertRpm.toDouble()
         : null;
     final rpmFraction = rpmLimit > 0 ? (rpm / rpmLimit).clamp(0.0, 1.0) : 0.0;
-    final gearLabel = gear == 15 ? 'N' : gear == 0 ? 'R' : gear.toString();
+    final gearLabel = telemetry.currentGear == 15 ? 'N' : telemetry.currentGear == 0 ? 'R' : telemetry.currentGear.toString();
 
     return Container(
       color: const Color(0xFF111111),

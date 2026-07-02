@@ -327,6 +327,7 @@ class AppRuntimeController extends ChangeNotifier with WidgetsBindingObserver {
     _updateRaceModel(packet);
     _syncLapHistory(packet);
     _syncTireTemperatureExtremes(packet.tireTemperatures);
+    _currentGear = packet.currentGear;
 
     if (_connectionState.phase != RuntimeConnectionPhase.live) {
       final replaySpeedLabel = activeReplaySpeedMultiplier.toStringAsFixed(
