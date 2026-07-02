@@ -33,7 +33,7 @@ class SmartphoneDashboard extends StatelessWidget {
     final hasAvgData = race.averageLapTimeMs > 0 && targetLapMs > 0;
     if (hasLastLap)  {
       debugPrint("raceAvgLapTime : "
-          "${race.averageLapTimeMs} targetTime ${targetLapMs}");
+          "${race.averageLapTimeMs} targetTime $targetLapMs");
     }
     final predictedStints = race.predictedStints;
     final stopLap = race.predictedStopLap;

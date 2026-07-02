@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:gt7_design_system/gt7_design_system.dart';
 import 'package:gt7_domain/gt7_domain.dart';
 
-import '../../app_runtime_models.dart';
+
 import '../../ui_constants.dart';
 
 class FuelStopBox extends StatelessWidget {

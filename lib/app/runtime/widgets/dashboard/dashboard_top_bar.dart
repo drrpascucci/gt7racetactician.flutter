@@ -25,7 +25,7 @@ class DashboardTopBar extends StatelessWidget {
     final blinkAboveRpm = (packet != null && packet.minAlertRpm > 0)
         ? packet.minAlertRpm.toDouble()
         : null;
-    final rpmFraction = rpmLimit > 0 ? (rpm / rpmLimit).clamp(0.0, 1.0) : 0.0;
+
     final gearLabel = telemetry.currentGear == 15 ? 'N' : telemetry.currentGear == 0 ? 'R' : telemetry.currentGear.toString();
 
     return Container(
@@ -78,7 +78,7 @@ class DashboardTopBar extends StatelessWidget {
             child: SizedBox(
               width: 120,
               child: Text(
-                "${rpm.toStringAsFixed(0)}",
+                rpm.toStringAsFixed(0),
                 textAlign: TextAlign.right,
                 style: const TextStyle(
                   color: Color(0xFF00E676),

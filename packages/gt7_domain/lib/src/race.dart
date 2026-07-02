@@ -188,7 +188,6 @@ class Race {
       }
     }
 
-    final bool isNewLap = existingLap == null;
     final bool wasComplete = existingLap?.complete ?? false;
     final lastLap = laps.isNotEmpty ? laps.last : null;
     final lastFuel = lastLap?.fuel ?? 100;

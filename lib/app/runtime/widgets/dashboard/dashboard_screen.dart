@@ -7,16 +7,12 @@ import '../../../config/app_config.dart';
 import 'dashboard_status_bar.dart';
 import 'dashboard_toolbar.dart';
 import 'current_lap_box.dart';
-import 'dashboard_status_bar.dart';
-import 'dashboard_toolbar.dart';
 import 'dashboard_top_bar.dart';
 import 'fuel_level_box.dart';
 import 'fuel_stop_box.dart';
 import 'lap_section.dart';
-import 'remaining_race_box.dart';
 import 'remaining_stops_box.dart';
 import 'smartphone_dashboard.dart';
-import 'strategy_section.dart';
 import 'tyre_grid_tablet.dart';
 
 class DashboardScreen extends StatefulWidget {
@@ -163,8 +159,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final showStatusBar = constraints.maxWidth >= 500;
-        final isSmartphone =
-            widget.config.viewMode == DashboardViewMode.smartphone;
+
         return Container(
           color: Colors.black,
           child: Column(

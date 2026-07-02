@@ -3,11 +3,10 @@ import 'package:gt7_design_system/gt7_design_system.dart';
 import 'package:gt7_telemetry/gt7_telemetry.dart';
 
 import '../../../config/app_config.dart';
-import '../../ui_constants.dart';
 import 'tyre_tile.dart';
 
 class TyreGridSmartphone extends StatelessWidget {
-  TyreGridSmartphone({
+  const TyreGridSmartphone({
     super.key,
     required this.tyreTemps,
     required this.config,
@@ -16,7 +15,7 @@ class TyreGridSmartphone extends StatelessWidget {
 
   final Gt7WheelValues tyreTemps;
   final AppConfig config;
-  double cellSpacing;
+  final double cellSpacing;
 
   @override
   Widget build(BuildContext context) {

@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:gt7_design_system/gt7_design_system.dart';
 
-import '../../app_runtime_models.dart';
 import '../../../config/app_config.dart';
 import '../../ui_constants.dart';
 import '../runtime_ui_utils.dart';
@@ -35,13 +34,9 @@ class TyreTile extends StatelessWidget {
       hotMax: hotMax,
     );
 
-    // Determine corner position: FL=top-left, FR=top-right, RL=bottom-left, RR=bottom-right
-    final bool isTopCorner = label == 'FL' || label == 'FR';
-    final bool isLeftCorner = label == 'FL' || label == 'RL';
 
     final isBright = tone.computeLuminance() > 0.5;
     final contentColor = isBright ? Colors.black : Colors.white;
-    final labelColor = isBright ? Colors.black54 : Colors.white70;
     final fontSize = temp < 100 ? UiConstants.getBigFontSize(viewMode) : UiConstants.getBigFontSize(viewMode) * 0.8;
     return Container(
       decoration: BoxDecoration(

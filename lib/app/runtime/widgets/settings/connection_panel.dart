@@ -192,11 +192,4 @@ class _ConnectionPanelState extends State<ConnectionPanel> {
     );
   }
 
-  Future<void> _changePlaystation() async {
-    await widget.controller.changePlaystation();
-    if (!mounted) {
-      return;
-    }
-    Navigator.of(context).pop();
-  }
 }

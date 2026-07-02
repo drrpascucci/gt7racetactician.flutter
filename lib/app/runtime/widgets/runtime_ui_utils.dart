@@ -81,8 +81,8 @@ String temperatureLabel(double value) {
     return '80.0';
   }
   return value < 100
-      ? '${value.toStringAsFixed(1)}'
-      : '${value.toStringAsFixed(0)}';
+      ? value.toStringAsFixed(1)
+      :value.toStringAsFixed(0);
 }
 
 String relativeTimestamp(DateTime? value) {

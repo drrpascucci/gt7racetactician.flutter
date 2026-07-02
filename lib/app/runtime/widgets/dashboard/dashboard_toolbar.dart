@@ -27,10 +27,7 @@ Future<void> confirmExit(BuildContext context) async {
     context: context,
     builder: (context) => Gt7DialogFrame(
       title: 'Confirm',
-      child: const Text(
-        'Are you sure you want to close GT7 Race Tactictian?',
-        style: TextStyle(color: Colors.white, fontSize: 16),
-      ),
+
       actions: [
         SizedBox(
           width: double.infinity,
@@ -57,6 +54,10 @@ Future<void> confirmExit(BuildContext context) async {
           ),
         ),
       ],
+      child: const Text(
+        'Are you sure you want to close GT7 Race Tactictian?',
+        style: TextStyle(color: Colors.white, fontSize: 16),
+      ),
     ),
   );
 
