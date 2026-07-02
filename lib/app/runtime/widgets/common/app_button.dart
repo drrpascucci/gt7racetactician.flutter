@@ -9,6 +9,7 @@ class AppButton extends StatelessWidget {
     this.foregroundColor = const Color(0xFFAAAAAA),
     this.borderColor = const Color(0xFF555555),
     this.compact = false,
+    this.buttonIcon,
   });
 
   final String label;
@@ -17,6 +18,12 @@ class AppButton extends StatelessWidget {
   final Color foregroundColor;
   final Color borderColor;
   final bool compact;
+  final IconData? buttonIcon;
+
+  Widget getButtonChild() {
+    if (buttonIcon == null) return Text(label);
+    return Tooltip(message: label, child: Icon(buttonIcon!));
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -40,7 +47,7 @@ class AppButton extends StatelessWidget {
           fontWeight: FontWeight.bold,
         ),
       ),
-      child: Text(label),
+      child: getButtonChild(),
     );
   }
 }

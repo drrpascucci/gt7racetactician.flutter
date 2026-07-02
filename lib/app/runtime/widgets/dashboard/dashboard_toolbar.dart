@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:gt7_design_system/gt7_design_system.dart';
 
+import '../../../config/app_config.dart';
 import '../../app_runtime_controller.dart';
 import '../../app_runtime_models.dart';
 import '../common/app_button.dart';
@@ -65,10 +66,16 @@ Future<void> confirmExit(BuildContext context) async {
 }
 
 class DashboardToolbar extends StatelessWidget {
-  const DashboardToolbar({super.key, required this.controller, required this.connection});
+  const DashboardToolbar({
+    super.key,
+    required this.controller,
+    required this.connection,
+    required this.config,
+  });
 
   final AppRuntimeController controller;
   final RuntimeConnectionState connection;
+  final AppConfig config;
 
   @override
   Widget build(BuildContext context) {
@@ -77,25 +84,21 @@ class DashboardToolbar extends StatelessWidget {
 
     final (simBtnBg, simBtnLabel, simBtnBorder) = switch (phase) {
       RuntimeConnectionPhase.live => (
-          const Color(0xFF333333),
-          'STOP',
-          const Color(0xFFFF4444),
-        ),
+        const Color(0xFF333333),
+        'STOP',
+        const Color(0xFFFF4444),
+      ),
       RuntimeConnectionPhase.connecting => (
-          const Color(0xFFCC8800),
-          'CONNECTING',
-          const Color(0xFFFFBB33),
-        ),
+        const Color(0xFFCC8800),
+        'CONNECTING',
+        const Color(0xFFFFBB33),
+      ),
       RuntimeConnectionPhase.error => (
-          const Color(0xFFCC4400),
-          'RETRY',
-          const Color(0xFFFF4444),
-        ),
-      _ => (
-          Gt7Colors.ok,
-          'START',
-          const Color(0xFF555555),
-        ),
+        const Color(0xFFCC4400),
+        'RETRY',
+        const Color(0xFFFF4444),
+      ),
+      _ => (Gt7Colors.ok, 'START', const Color(0xFF555555)),
     };
 
     return Container(
@@ -104,14 +107,35 @@ class DashboardToolbar extends StatelessWidget {
       child: Row(
         children: [
           // EXIT button aligned to the far left
-          AppButton(
-            label: "EXIT",
-            backgroundColor: const Color(0xFFCC0000),
-            foregroundColor: Colors.white,
-            borderColor: const Color(0xFFFF4444),
-            onPressed: () => confirmExit(context),
+          Tooltip(
+            message: 'Exit App',
+            child: AppButton(
+              label: "EXIT",
+              backgroundColor: const Color(0xFFCC0000),
+              foregroundColor: Colors.white,
+              borderColor: const Color(0xFFFF4444),
+              onPressed: () => confirmExit(context),
+            ),
           ),
           // Fill all space between EXIT and other buttons
+          const Spacer(),
+
+          AppButton(
+            label: config.viewMode == DashboardViewMode.smartphone
+                ? 'Switch to tablet view mode'
+                : 'Switch to smartphone view mode',
+            buttonIcon: config.viewMode == DashboardViewMode.smartphone
+                ? Icons.tablet_mac
+                : Icons.smartphone,
+            onPressed: () {
+              final current = controller.configService.config;
+              final next = current.viewMode == DashboardViewMode.tablet
+                  ? DashboardViewMode.smartphone
+                  : DashboardViewMode.tablet;
+              controller.updateConfig(current.copyWith(viewMode: next));
+            },
+          ),
+
           const Spacer(),
           // SETTINGS
           Tooltip(

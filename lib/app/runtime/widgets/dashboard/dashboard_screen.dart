@@ -292,6 +292,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 child: DashboardToolbar(
                   controller: widget.controller,
                   connection: widget.connection,
+                  config:  widget.config,
                 ),
               ),
               if (showStatusBar)
