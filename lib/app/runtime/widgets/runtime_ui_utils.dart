@@ -76,11 +76,11 @@ Map<int, double> raceDeltaByLap(RaceViewState race) {
   return values;
 }
 
-String temperatureLabel(double value) {
+String temperatureLabel(double value,{bool isTabletViewOnPhone = false}) {
   if (value <= 0) {
     return '80.0';
   }
-  return value < 100
+  return value < 100 && !isTabletViewOnPhone
       ? value.toStringAsFixed(1)
       :value.toStringAsFixed(0);
 }

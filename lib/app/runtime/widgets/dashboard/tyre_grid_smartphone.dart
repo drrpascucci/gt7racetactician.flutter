@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:gt7_design_system/gt7_design_system.dart';
+import 'package:gt7_race_tactitian/app/runtime/ui_constants.dart';
 import 'package:gt7_telemetry/gt7_telemetry.dart';
 
 import '../../../config/app_config.dart';
@@ -19,6 +20,10 @@ class TyreGridSmartphone extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final bool isTablet  = UiConstants.isTablet(context);
+    final tempFontSize = isTablet ? 24.0 : 10.0;
+    debugPrint("isTablet: $isTablet tempFontSize: $tempFontSize");
+
     return Container(
       decoration: BoxDecoration(
         color: Gt7Colors.panel,
@@ -54,7 +59,7 @@ class TyreGridSmartphone extends StatelessWidget {
                         optimalMax: config.tyreOptimalMax,
                         hotMax: config.tyreHotMax,
                         viewMode: config.viewMode,
-                        fontSize: 24,
+                        fontSize: tempFontSize,
                       ),
                     ),
                     SizedBox(width: cellSpacing),
@@ -66,7 +71,7 @@ class TyreGridSmartphone extends StatelessWidget {
                         optimalMax: config.tyreOptimalMax,
                         hotMax: config.tyreHotMax,
                         viewMode: config.viewMode,
-                        fontSize: 24,
+                        fontSize: tempFontSize,
                       ),
                     ),
                   ],
@@ -84,7 +89,7 @@ class TyreGridSmartphone extends StatelessWidget {
                         optimalMax: config.tyreOptimalMax,
                         hotMax: config.tyreHotMax,
                         viewMode: config.viewMode,
-                        fontSize: 24,
+                        fontSize: tempFontSize,
                       ),
                     ),
                     SizedBox(width: cellSpacing),
@@ -96,7 +101,7 @@ class TyreGridSmartphone extends StatelessWidget {
                         optimalMax: config.tyreOptimalMax,
                         hotMax: config.tyreHotMax,
                         viewMode: config.viewMode,
-                        fontSize: 24,
+                        fontSize: tempFontSize,
                       ),
                     ),
                   ],

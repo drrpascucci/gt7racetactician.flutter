@@ -37,7 +37,10 @@ class TyreTile extends StatelessWidget {
 
     final isBright = tone.computeLuminance() > 0.5;
     final contentColor = isBright ? Colors.black : Colors.white;
-    final fontSize = temp < 100 ? UiConstants.getBigFontSize(viewMode) : UiConstants.getBigFontSize(viewMode) * 0.8;
+    final isTabletViewOnPhone = viewMode == DashboardViewMode.tablet && UiConstants.isPhone(context);
+    final fontSizeZoom = isTabletViewOnPhone ? 0.4 : temp > 100 ? 0.8 : 1.0;
+    final fontSize = (temp < 100 ? UiConstants.getBigFontSize(viewMode) :
+              UiConstants.getBigFontSize(viewMode)) * fontSizeZoom;
     return Container(
       decoration: BoxDecoration(
         color: Gt7Colors.panel,
@@ -46,7 +49,7 @@ class TyreTile extends StatelessWidget {
       ),
       child: Center(
         child: Text(
-          temperatureLabel(temp),
+          temperatureLabel(temp,isTabletViewOnPhone: isTabletViewOnPhone),
           style: TextStyle(
             color: contentColor,
             fontSize: fontSize,
