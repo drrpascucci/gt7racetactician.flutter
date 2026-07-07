@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../app_runtime_models.dart';
+import '../../ui_constants.dart';
 import '../runtime_ui_utils.dart';
 
 class DashboardStatusBar extends StatelessWidget {
@@ -24,6 +25,11 @@ class DashboardStatusBar extends StatelessWidget {
       RuntimeConnectionPhase.paused => 'Paused',
       _ => 'Not Active',
     };
+
+    final packageInfo = UiConstants.packageInfo;
+    final versionText = packageInfo != null
+        ? 'Ver: ${packageInfo.version} Build ${packageInfo.buildNumber} '
+        : '';
 
     return Container(
       height: 30,
@@ -54,6 +60,11 @@ class DashboardStatusBar extends StatelessWidget {
               fontWeight: FontWeight.bold,
             ),
           ),
+          const Spacer(),
+          Text(
+            versionText,
+            style: const TextStyle(color: Color(0xFF888888), fontSize: 12),
+          )
         ],
       ),
     );

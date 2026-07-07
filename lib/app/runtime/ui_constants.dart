@@ -2,7 +2,18 @@ import 'package:flutter/widgets.dart';
 import 'package:intl/intl.dart';
 import '../config/app_config.dart';
 
+class PackageInfo {
+  final String appName;
+  final String packageName;
+  final String version;
+  final String buildNumber;
+  PackageInfo({required this.appName, required this.packageName, required this.version, required this.buildNumber});
+}
+
 class UiConstants {
+  static PackageInfo packageInfo = PackageInfo(appName: "GT7 Tactician",
+      packageName: "it.pasqc.gt7_tactician", version: "0.1.6", buildNumber: "0");
+
   static const double compactBigFontSize = 46;
   static const double tabletBigFontSize = 36;
   static const double smallFontSize = 16;
@@ -24,5 +35,6 @@ class UiConstants {
   static bool isPhone(BuildContext context) {
     return !isTablet(context);
   }
+
 
 }

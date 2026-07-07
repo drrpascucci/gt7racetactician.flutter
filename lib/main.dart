@@ -2,9 +2,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'app/app.dart';
+import 'app/runtime/ui_constants.dart';
 
-void main() {
+void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  UiConstants.packageInfo = PackageInfo(
+    appName: "GT7 Tactician",
+    packageName: "it.pasqc.gt7_tactician",
+    buildNumber: "0",
+    version: "0.1.6",
+  );
 
   // Set system UI configuration but don't await to avoid blocking app startup
   SystemChrome.setPreferredOrientations([
