@@ -62,7 +62,7 @@ class _ConnectionPanelState extends State<ConnectionPanel> {
     final address = widget.connection.playstationAddress?.address;
 
     return Gt7Panel(
-      title: 'Connection settings',
+      title: '',
       subtitle: widget.connection.headline,
       trailing: StatusBadge(
         label: widget.controller.isReplayMode

@@ -8,7 +8,8 @@ import '../../ui_constants.dart';
 class FuelStopBox extends StatelessWidget {
   const FuelStopBox({
     super.key,
-    required this.stopLap,
+    required this.pitWindowStart,
+    required this.pitWindowEnd,
     required this.hasData,
     required this.raceType,
     required this.targetLaps,
@@ -17,7 +18,8 @@ class FuelStopBox extends StatelessWidget {
     required this.currentLap,
   });
 
-  final int stopLap;
+  final int pitWindowStart;
+  final int pitWindowEnd;
   final bool hasData;
   final RaceType raceType;
   final int targetLaps;
@@ -26,13 +28,13 @@ class FuelStopBox extends StatelessWidget {
   final int currentLap;
 
   bool _isStopBeyondRaceEnd() {
-    if (!hasData || stopLap <= 0) {
+    if (!hasData || pitWindowEnd <= 0) {
       return false;
     }
 
     if (raceType == RaceType.lapRace) {
       // For lap races: show * if stop lap >= total laps
-      return stopLap >= targetLaps;
+      return pitWindowEnd >= targetLaps;
     } else {
       // For time races: check if first stint ends after race duration
       if (predictedStints.isEmpty) {
@@ -45,14 +47,15 @@ class FuelStopBox extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isBeyondEnd = _isStopBeyondRaceEnd();
-    final isPitLap = hasData && stopLap > 0 && currentLap == stopLap;
-    final lapText = !hasData || stopLap <= 0
+    final isPitLap = hasData && pitWindowEnd > 0 && currentLap == pitWindowEnd;
+    final pitWindow = pitWindowEnd  > pitWindowStart && pitWindowStart > 0 ? "$pitWindowStart - $pitWindowEnd" : "$pitWindowStart";
+    final lapText = !hasData || pitWindowEnd <= 0
         ? 'UPDATING'
         : isPitLap
         ? 'BOX'
         : isBeyondEnd
         ? 'STAY OUT'
-        : 'L $stopLap';
+        : 'L $pitWindow';
     final double fontSize = hasData ? UiConstants.compactBigFontSize : UiConstants.smallFontSize;
 
     return Container(

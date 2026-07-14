@@ -12,7 +12,7 @@ class PackageInfo {
 
 class UiConstants {
   static PackageInfo packageInfo = PackageInfo(appName: "GT7 Tactician",
-      packageName: "it.pasqc.gt7_tactician", version: "0.1.6", buildNumber: "0");
+      packageName: "it.pasqc.gt7_tactician", version: "0.1.7", buildNumber: "0");
 
   static const double compactBigFontSize = 46;
   static const double tabletBigFontSize = 36;

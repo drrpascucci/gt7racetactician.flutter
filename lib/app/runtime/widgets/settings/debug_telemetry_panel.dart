@@ -27,7 +27,7 @@ class DebugTelemetryPanel extends StatelessWidget {
         : 1.0;
 
     return Gt7Panel(
-      title: 'Debug telemetry',
+      title: '',
       subtitle: controller.isReplayMode
           ? 'Replay is active at x${_formatSpeedLabel(controller.activeReplaySpeedMultiplier)}.'
           : 'Capture raw UDP packets and replay the latest log.',

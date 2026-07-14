@@ -14,6 +14,8 @@ class RaceStint {
   final double predictedFuelUsed;
   final double startTimeMs;
   final double endTimeMs;
+  int get stintLapsCount => endLap - startLap + 1;
+
 
   @override
   String toString() {

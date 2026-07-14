@@ -96,8 +96,8 @@ class RaceSettingsPanelState extends State<RaceSettingsPanel> {
   @override
   Widget build(BuildContext context) {
     return Gt7Panel(
-      title: 'Race settings',
       subtitle: 'Tune the race target, pit assumptions and shift point.',
+      title: '',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

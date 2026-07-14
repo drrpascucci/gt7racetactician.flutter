@@ -56,7 +56,7 @@ void main() {
       expect(race.avgLapTimeMs(), closeTo(60666.666666666664, 0.000001));
       expect(race.averageConsumptionPerLap, 10);
       expect(race.distanceFromTargetMs(2), 10000);
-      expect(race.predictedStop, 10);
+      expect(race.predictedPitWindowEnd, 10);
       expect(race.estimatedTotalFuelToEnd(2), 90);
 
       final stint = race.predictedStints.single;
@@ -110,7 +110,7 @@ void main() {
         expect(race.lastRefuelLap, 3);
         expect(race.averageConsumptionPerLap, 10);
         expect(race.lastLapConsumption, 10);
-        expect(race.predictedStop, 12);
+        expect(race.predictedPitWindowEnd, 12);
 
         race.addOrUpdateLap(
           RaceLap(
@@ -158,7 +158,7 @@ void main() {
 
       expect(race.avgLapTimeMs(), closeTo(66666.66666666667, 0.000001));
       expect(race.averageConsumptionPerLap, 42.5);
-      expect(race.predictedStop, 2);
+      expect(race.predictedPitWindowEnd, 2);
       expect(race.avgTargetTimeMs, 45000);
 
       final stints = race.predictedStints;

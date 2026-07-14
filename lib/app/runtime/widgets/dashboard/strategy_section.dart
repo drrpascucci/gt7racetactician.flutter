@@ -18,9 +18,9 @@ class StrategySection extends StatelessWidget {
     final avgTargetMs = config.targetLaps <= 0
         ? 0.0
         : config.targetRaceTime.inMilliseconds / config.targetLaps;
-    final bannerText = race.predictedStopLap <= 0
+    final bannerText = race.predictedPitWindowEnd <= 0
         ? 'GO TO THE END'
-        : 'PIT LAP ${race.predictedStopLap}';
+        : 'PIT LAP ${race.predictedPitWindowEnd}';
     final targetLabel = formatDurationMs(
       config.targetRaceTime.inMilliseconds.toDouble(),
     );

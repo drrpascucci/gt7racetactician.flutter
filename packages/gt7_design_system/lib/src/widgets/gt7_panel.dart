@@ -52,7 +52,7 @@ class Gt7Panel extends StatelessWidget {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.center,
                           children: [
-                            if (title != null)
+                            if (title != null && title != '')
                               Text(
                                 title!.toUpperCase(),
                                 textAlign: TextAlign.center,

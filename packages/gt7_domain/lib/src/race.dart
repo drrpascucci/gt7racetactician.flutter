@@ -44,8 +44,24 @@ class Race {
   int raceLaps;
   double raceTimeMs;
 
-  int get predictedStop =>
+  int get predictedPitWindowEnd =>
       predictedStints.isNotEmpty ? predictedStints.first.endLap : -1;
+
+  RaceStint? shortestStint() {
+    if (predictedStints.isEmpty) { return null; }
+
+    return predictedStints.reduce((a, b) => a.predictedFuelUsed < b.predictedFuelUsed ? a : b);
+  }
+
+  int get predictedPitWindowStart {
+    if (predictedStints.isEmpty) return -1;
+    if (predictedStints.length > 3) return predictedPitWindowEnd;
+    int maxLapsWithFull = (tankCapacity / avgConsumptionPerLap).floor().toInt();
+    int start = raceLaps - (predictedStints.length * maxLapsWithFull) + 1;
+    if (start > predictedPitWindowEnd) return -1;
+    return start;
+
+  }
 
   int get currentLapNumber => laps.isNotEmpty ? laps.last.lapNumber : -1;
 
@@ -175,6 +191,10 @@ class Race {
     if (lap.lapNumber < 0) {
       return;
     }
+    //restart. reseet all
+    if (lap.lapNumber == 1 && laps.length > 1) {
+      this.reset();
+    }
 
     if (lap.fuelAtStart == -1) {
       lap.fuelAtStart = lap.fuel;
@@ -193,6 +213,7 @@ class Race {
     final lastFuel = lastLap?.fuel ?? 100;
 
     if (existingLap != null) {
+
       final oldPosition = existingLap.position;
       existingLap.lapTimeMs = lap.lapTimeMs;
       existingLap.fuel = lap.fuel;
@@ -265,15 +286,28 @@ class Race {
     }
   }
 
-  double elapsedTimeMs([int lapNumber = -1]) {
+  double elapsedTimeMs([int lapNumber = -1,lapCount = -1]) {
     var totalTimeMs = 0.0;
-    for (final lap in laps) {
-      if (lap.complete && (lapNumber == -1 || lap.lapNumber <= lapNumber)) {
-        totalTimeMs += lap.lapTimeMs;
+    //computed avg on last lapCount laps.
+    if (lapCount > 0 && lapCount < laps.length) {
+      int lapsLen = laps.length;
+      int count = 0;
+      for(int i = lapsLen -1; count < lapCount && i > (lapsLen - lapCount);i--) {
+        if (laps[i].complete) {
+          totalTimeMs += laps[i].lapTimeMs;
+          count++;
+        }
+      }
+    } else {
+      for (final lap in laps) {
+        if (lap.complete && (lapNumber == -1 || lap.lapNumber <= lapNumber)) {
+          totalTimeMs += lap.lapTimeMs;
+        }
       }
     }
     return totalTimeMs;
   }
+
 
   double estimatedTotalTimeMs(int lapNumber) {
     final average = avgLapTimeMs(lapNumber);
@@ -324,16 +358,22 @@ class Race {
     return minFuel;
   }
 
-  double avgLapTimeMs([int lapNumber = -1]) {
-    if (laps.isEmpty || lapNumber == 0) {
+  ///computes average lap time of first `lapNumber` laps
+  ///of all laps if lapNumber equals -1
+  double avgLapTimeMs([int lapNumber = -1,int lapCount = -1]) {
+    if (laps.isEmpty || lapNumber == 0 || lapCount == 0) {
       return 0;
     }
-    final divisor = lapNumber == -1 ? laps.length : lapNumber;
-    return elapsedTimeMs(lapNumber) / divisor;
+    if (lapCount > 0) {
+      final divisor = lapCount.clamp(1, laps.length);
+    }
+    final divisor = lapNumber == -1 ? laps.length : lapNumber.clamp(1, laps.length);
+    return elapsedTimeMs(lapNumber,lapCount) / divisor;
   }
 
-  double distanceFromTargetMs(int lapNumber) {
-    final average = avgLapTimeMs(lapNumber);
+
+  double distanceFromTargetMs(int lapNumber,[int lapCount = 3]) {
+    final average = avgLapTimeMs(lapNumber,lapCount);
     if (average == 0 || raceTimeMs == 0) {
       return 0;
     }

@@ -36,7 +36,7 @@ class SmartphoneDashboard extends StatelessWidget {
           "${race.averageLapTimeMs} targetTime $targetLapMs");
     }
     final predictedStints = race.predictedStints;
-    final stopLap = race.predictedStopLap;
+    final stopLap = race.predictedPitWindowEnd;
     final remainingStops = (predictedStints.length - 1).clamp(0, 999);
     final hasData = predictedStints.isNotEmpty;
 
@@ -55,7 +55,8 @@ class SmartphoneDashboard extends StatelessWidget {
               const SizedBox(height: 5),
               Expanded(
                 child: FuelStopBox(
-                  stopLap: stopLap,
+                  pitWindowStart: race.predictedPitWindowStart,
+                  pitWindowEnd: race.predictedPitWindowEnd,
                   hasData: hasData,
                   raceType: config.raceType,
                   targetLaps: config.targetLaps,

@@ -50,7 +50,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   void _checkPitStopAlert() {
     final currentLap = widget.race.currentLapNumber;
-    final pitLap = widget.race.predictedStopLap;
+    final pitLap = widget.race.predictedPitWindowEnd;
 
     if (currentLap > 0 &&
         currentLap == pitLap &&
@@ -216,8 +216,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                         const SizedBox(width: 5),
                                         Expanded(
                                           child: FuelStopBox(
-                                            stopLap:
-                                                widget.race.predictedStopLap,
+                                            pitWindowStart:
+                                              widget.race.predictedPitWindowStart,
+                                            pitWindowEnd:
+                                                widget.race.predictedPitWindowEnd,
                                             hasData: widget
                                                 .race
                                                 .predictedStints

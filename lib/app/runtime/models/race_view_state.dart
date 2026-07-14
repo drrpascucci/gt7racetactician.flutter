@@ -11,7 +11,8 @@ class RaceViewState {
     required this.completedLapCount,
     required this.averageLapTimeMs,
     required this.averageConsumptionPerLap,
-    required this.predictedStopLap,
+    required this.predictedPitWindowStart,
+    required this.predictedPitWindowEnd,
     required this.estimatedFuelToEnd,
     required this.estimatedTotalTimeMs,
     required this.distanceFromTargetMs,
@@ -34,7 +35,8 @@ class RaceViewState {
       completedLapCount: 0,
       averageLapTimeMs: 0,
       averageConsumptionPerLap: 0,
-      predictedStopLap: -1,
+      predictedPitWindowStart: -1,
+      predictedPitWindowEnd: -1,
       estimatedFuelToEnd: 0,
       estimatedTotalTimeMs: 0,
       distanceFromTargetMs: 0,
@@ -105,7 +107,8 @@ class RaceViewState {
       completedLapCount: completedLaps.length,
       averageLapTimeMs: averageLapTimeMs,
       averageConsumptionPerLap: race.averageConsumptionPerLap,
-      predictedStopLap: race.predictedStop,
+      predictedPitWindowStart: race.predictedPitWindowStart,
+      predictedPitWindowEnd: race.predictedPitWindowEnd,
       estimatedFuelToEnd: lapNumberForEstimates <= 0
           ? 0
           : race.estimatedTotalFuelToEnd(lapNumberForEstimates),
@@ -131,7 +134,8 @@ class RaceViewState {
   final double averageConsumptionPerLap;
   /// Target average lap time adjusted for predicted pit stops (ms).
   final double targetAvgLapTimeMs;
-  final int predictedStopLap;
+  final int predictedPitWindowStart;
+  final int predictedPitWindowEnd;
   final double estimatedFuelToEnd;
   final double estimatedTotalTimeMs;
   final double distanceFromTargetMs;
