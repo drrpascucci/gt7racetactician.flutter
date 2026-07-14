@@ -10,7 +10,7 @@ void main() async {
   UiConstants.packageInfo = PackageInfo(
     appName: "GT7 Tactician",
     packageName: "it.pasqc.gt7_tactician",
-    buildNumber: "0",
+    buildNumber: "1",
     version: "0.1.8",
   );
 
