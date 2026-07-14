@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:gt7_design_system/gt7_design_system.dart';
 
+import '../../ui_constants.dart';
 import '../../app_runtime_models.dart';
 import '../../../config/app_config.dart';
 import 'tyre_tile.dart';
@@ -40,7 +41,7 @@ class TyreGridTablet extends StatelessWidget {
                     color: Gt7Colors.boxLabel,
                     fontSize: 20,
                     fontWeight: FontWeight.bold,
-                    fontFamily: 'JetBrains Mono',
+                    fontFamily: UiConstants.valueFontFamily,
                   ),
                 ),
               ),

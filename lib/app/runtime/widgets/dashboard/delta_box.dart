@@ -61,7 +61,7 @@ class DeltaBox extends StatelessWidget {
                 fontSize: 14.4,
                 fontWeight: FontWeight.bold,
                 letterSpacing: 1.2,
-                fontFamily: 'Rubik',
+                fontFamily: UiConstants.labelFontFamily,
               ),
             ),
           ),
@@ -78,7 +78,7 @@ class DeltaBox extends StatelessWidget {
                     fontSize: hasData ? UiConstants.compactBigFontSize
                         : UiConstants.smallFontSize,
                     fontWeight: FontWeight.bold,
-                    fontFamily: 'JetBrains Mono',
+                    fontFamily: UiConstants.valueFontFamily,
                   ),
                 ),
                 const SizedBox(width: 10),

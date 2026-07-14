@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:gt7_design_system/gt7_design_system.dart';
 
+import '../../ui_constants.dart';
 import '../../app_runtime_controller.dart';
 import '../../app_runtime_models.dart';
 import '../../../config/app_config.dart';
@@ -69,7 +70,7 @@ class _DiscoveryStageState extends State<DiscoveryStage> {
               color: gt7.highlight,
               fontSize: 18,
               fontWeight: FontWeight.bold,
-              fontFamily: 'RobotoMono',
+              fontFamily: UiConstants.valueFontFamily,
             ),
           ),
           const SizedBox(height: Gt7Spacing.xl),
@@ -96,7 +97,7 @@ class _DiscoveryStageState extends State<DiscoveryStage> {
                 color: Colors.black,
                 fontSize: 20,
                 fontWeight: FontWeight.bold,
-                fontFamily: 'RobotoMono',
+                fontFamily: UiConstants.valueFontFamily,
               ),
               cursorColor: Colors.black,
               decoration: InputDecoration(

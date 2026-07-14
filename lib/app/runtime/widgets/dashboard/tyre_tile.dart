@@ -54,7 +54,7 @@ class TyreTile extends StatelessWidget {
             color: contentColor,
             fontSize: fontSize,
             fontWeight: FontWeight.bold,
-            fontFamily: 'JetBrains Mono',
+            fontFamily: UiConstants.valueFontFamily,
           ),
         ),
       ),

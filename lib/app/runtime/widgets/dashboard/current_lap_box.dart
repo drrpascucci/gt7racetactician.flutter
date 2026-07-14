@@ -28,7 +28,7 @@ class CurrentLapBox extends StatelessWidget {
                 color: Gt7Colors.boxLabel,
                 fontSize: 14.4,
                 fontWeight: FontWeight.bold,
-                fontFamily: 'Rubik',
+                fontFamily: UiConstants.labelFontFamily,
               ),
             ),
           ),
@@ -43,7 +43,7 @@ class CurrentLapBox extends StatelessWidget {
                     color: Colors.white,
                     fontSize: UiConstants.compactBigFontSize,
                     fontWeight: FontWeight.bold,
-                    fontFamily: 'JetBrains Mono',
+                    fontFamily: UiConstants.valueFontFamily,
                   ),
                 ),
               ),
@@ -58,7 +58,7 @@ class CurrentLapBox extends StatelessWidget {
                 color: Colors.white,
                 fontSize: 14.4,
                 fontWeight: FontWeight.bold,
-                fontFamily: 'JetBrains Mono',
+                fontFamily: UiConstants.valueFontFamily,
               )
             )
           )

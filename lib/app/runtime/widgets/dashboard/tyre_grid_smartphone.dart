@@ -44,7 +44,7 @@ class TyreGridSmartphone extends StatelessWidget {
                     color: Gt7Colors.boxLabel,
                     fontSize: 20,
                     fontWeight: FontWeight.bold,
-                    fontFamily: 'JetBrains Mono',
+                    fontFamily: UiConstants.valueFontFamily,
                   ),
                 ),
               ),

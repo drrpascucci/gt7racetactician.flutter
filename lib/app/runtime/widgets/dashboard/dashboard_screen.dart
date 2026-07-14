@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:gt7_domain/gt7_domain.dart';
 
+import '../../ui_constants.dart';
 import '../../app_runtime_controller.dart';
 import '../../app_runtime_models.dart';
 import '../../../config/app_config.dart';
@@ -96,7 +97,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             child: Text(
               message,
               style: const TextStyle(
-                fontFamily: 'Roboto Mono',
+                fontFamily: UiConstants.valueFontFamily,
                 fontWeight: FontWeight.w900,
                 fontSize: 24,
                 color: Colors.white,
@@ -130,7 +131,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             child: Text(
               'BOX THIS LAP',
               style: TextStyle(
-                fontFamily: 'Roboto Mono',
+                fontFamily: UiConstants.valueFontFamily,
                 fontWeight: FontWeight.w900,
                 fontSize: 24,
                 color: Colors.white,

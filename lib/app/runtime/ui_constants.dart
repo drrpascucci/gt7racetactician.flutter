@@ -12,7 +12,7 @@ class PackageInfo {
 
 class UiConstants {
   static PackageInfo packageInfo = PackageInfo(appName: "GT7 Tactician",
-      packageName: "it.pasqc.gt7_tactician", version: "0.1.7", buildNumber: "0");
+      packageName: "it.pasqc.gt7_tactician", version: "0.1.8", buildNumber: "1");
 
   static const double compactBigFontSize = 46;
   static const double tabletBigFontSize = 36;
@@ -21,6 +21,9 @@ class UiConstants {
   static double getBigFontSize(DashboardViewMode mode) {
     return mode == DashboardViewMode.tablet ? tabletBigFontSize : compactBigFontSize;
   }
+
+  static const String labelFontFamily = 'Rubik';
+  static const String valueFontFamily = 'JetBrains Mono';
 
   /// Formats a double with a thousand separator and a specified number of decimal digits.
   static String formatDouble(double value, {int decimalDigits = 0}) {
