@@ -22,7 +22,7 @@ class TyreGridSmartphone extends StatelessWidget {
   Widget build(BuildContext context) {
     final bool isTablet  = UiConstants.isTablet(context);
     final tempFontSize = isTablet ? 24.0 : 10.0;
-    debugPrint("isTablet: $isTablet tempFontSize: $tempFontSize");
+    //debugPrint("isTablet: $isTablet tempFontSize: $tempFontSize");
 
     return Container(
       decoration: BoxDecoration(

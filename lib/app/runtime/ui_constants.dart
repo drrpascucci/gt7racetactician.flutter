@@ -31,7 +31,6 @@ class UiConstants {
   }
   static bool isTablet(BuildContext context) {
     final shortestSide = MediaQuery.of(context).size.shortestSide;
-    debugPrint("shortestSide: $shortestSide");
     return shortestSide >= 600; // soglia comune per tablet
   }
 

@@ -21,6 +21,9 @@ class _RuntimeSettingsScreenState extends State<RuntimeSettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final isKeyboardVisible = MediaQuery.of(context).viewInsets.bottom > 0;
+
+
     return DefaultTabController(
       length: 3,
       child: AnimatedBuilder(
@@ -108,8 +111,9 @@ class _RuntimeSettingsScreenState extends State<RuntimeSettingsScreen> {
                         ],
                       ),
                     ),
-                    Container(
-                      color: const Color(0xFF1E1E1E),
+                    if (!isKeyboardVisible)
+                      Container(
+                        color: const Color(0xFF1E1E1E),
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                       margin: const EdgeInsets.fromLTRB(15, 5, 15, 5),
                       child: Align(

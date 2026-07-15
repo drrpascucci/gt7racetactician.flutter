@@ -33,7 +33,7 @@ class RaceSettingsPanelState extends State<RaceSettingsPanel> {
     _trackController = TextEditingController(text: config.trackName);
     _lapsController = TextEditingController(text: '${config.targetLaps}');
     _minutesController = TextEditingController(
-      text: '${config.targetRaceTime.inMinutes}',
+      text: _formatDuration(config.targetRaceTime),
     );
     _pitLaneController = TextEditingController(
       text: '${config.pitLaneTime.inSeconds}',
@@ -57,9 +57,8 @@ class RaceSettingsPanelState extends State<RaceSettingsPanel> {
       if (config.targetLaps != oldConfig.targetLaps) {
         _lapsController.text = '${config.targetLaps}';
       }
-      if (config.targetRaceTime.inMinutes !=
-          oldConfig.targetRaceTime.inMinutes) {
-        _minutesController.text = '${config.targetRaceTime.inMinutes}';
+      if (config.targetRaceTime != oldConfig.targetRaceTime) {
+        _minutesController.text = _formatDuration(config.targetRaceTime);
       }
       if (config.pitLaneTime.inSeconds != oldConfig.pitLaneTime.inSeconds) {
         _pitLaneController.text = '${config.pitLaneTime.inSeconds}';
@@ -142,7 +141,7 @@ class RaceSettingsPanelState extends State<RaceSettingsPanel> {
                   keyboardType: TextInputType.number,
                   decoration:  InputDecoration(
                     labelText: _raceType == RaceType.timeRace
-                        ? 'Target minutes'
+                        ? 'Target laps'
                         : 'Total laps',
                   ),
                 ),
@@ -151,11 +150,10 @@ class RaceSettingsPanelState extends State<RaceSettingsPanel> {
               Expanded(
                 child: TextField(
                   controller: _minutesController,
-                  keyboardType: TextInputType.number,
                   decoration: InputDecoration(
                     labelText: _raceType == RaceType.timeRace
-                        ? 'Total minutes'
-                        : 'Target minutes',
+                        ? 'Total minutes (mm:ss)'
+                        : 'Target minutes (mm:ss)',
                   ),
                 ),
               ),
@@ -315,12 +313,9 @@ class RaceSettingsPanelState extends State<RaceSettingsPanel> {
           original.targetLaps,
           minimum: 1,
         ),
-        targetRaceTime: Duration(
-          minutes: _readInt(
-            _minutesController.text,
-            original.targetRaceTime.inMinutes,
-            minimum: 1,
-          ),
+        targetRaceTime: _readDuration(
+          _minutesController.text,
+          original.targetRaceTime,
         ),
         pitLaneTime: Duration(
           seconds: _readInt(
@@ -348,5 +343,29 @@ class RaceSettingsPanelState extends State<RaceSettingsPanel> {
   int _readInt(String value, int fallback, {required int minimum}) {
     final parsed = int.tryParse(value.trim()) ?? fallback;
     return parsed < minimum ? fallback : parsed;
+  }
+
+  String _formatDuration(Duration d) {
+    final minutes = d.inMinutes;
+    final seconds = d.inSeconds % 60;
+    return '$minutes:${seconds.toString().padLeft(2, '0')}';
+  }
+
+  Duration _readDuration(String value, Duration fallback) {
+    final parts = value.trim().split(':');
+    Duration result = fallback;
+    if (parts.length == 2) {
+      final m = int.tryParse(parts[0]);
+      final s = int.tryParse(parts[1]);
+      if (m != null && s != null) {
+        result = Duration(minutes: m, seconds: s);
+      }
+    } else {
+      final m = int.tryParse(value.trim());
+      if (m != null) {
+        result = Duration(minutes: m);
+      }
+    }
+    return result.inSeconds < 60 ? fallback : result;
   }
 }
