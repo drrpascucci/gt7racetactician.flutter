@@ -32,5 +32,6 @@ class PositionChangedEvent extends RaceEvent {
 class PitLaneEvent extends RaceEvent {
   final int lapNumber;
   final double fuelLevel;
-  PitLaneEvent(this.lapNumber, this.fuelLevel);
+  final bool isInPit;
+  PitLaneEvent(this.lapNumber, this.fuelLevel,this.isInPit);
 }

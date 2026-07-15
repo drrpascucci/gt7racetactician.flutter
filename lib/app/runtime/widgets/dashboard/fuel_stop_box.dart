@@ -16,6 +16,8 @@ class FuelStopBox extends StatelessWidget {
     required this.predictedStints,
     required this.targetRaceTimeMs,
     required this.currentLap,
+    required this.isInPitLane,
+    required this.suggestedFuel,
   });
 
   final int pitWindowStart;
@@ -26,6 +28,8 @@ class FuelStopBox extends StatelessWidget {
   final List<RaceStint> predictedStints;
   final double targetRaceTimeMs;
   final int currentLap;
+  final bool isInPitLane;
+  final double suggestedFuel;
 
   bool _isStopBeyondRaceEnd() {
     if (!hasData || pitWindowEnd <= 0) {
@@ -48,8 +52,12 @@ class FuelStopBox extends StatelessWidget {
   Widget build(BuildContext context) {
     final isBeyondEnd = _isStopBeyondRaceEnd();
     final isPitLap = hasData && pitWindowEnd > 0 && currentLap == pitWindowEnd;
+    final suggestedFuelString = suggestedFuel.ceil().toStringAsFixed(0);
     final pitWindow = pitWindowEnd  > pitWindowStart && pitWindowStart > 0 ? "$pitWindowStart - $pitWindowEnd" : "$pitWindowStart";
-    final lapText = !hasData || pitWindowEnd <= 0
+    final lapText =
+        isInPitLane && currentLap > 1
+        ? suggestedFuelString
+        : !hasData || pitWindowEnd <= 0
         ? 'UPDATING'
         : isPitLap
         ? 'BOX'

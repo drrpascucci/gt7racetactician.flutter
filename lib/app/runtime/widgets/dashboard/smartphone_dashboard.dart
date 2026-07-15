@@ -63,6 +63,8 @@ class SmartphoneDashboard extends StatelessWidget {
                   predictedStints: predictedStints,
                   targetRaceTimeMs: config.targetRaceTime.inMilliseconds.toDouble(),
                   currentLap: race.currentLapNumber,
+                  isInPitLane: race.isInPitLane,
+                  suggestedFuel: race.suggestedFuel,
                 ),
               ),
               const SizedBox(height: 5),

@@ -237,6 +237,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                                 .toDouble(),
                                             currentLap:
                                                 widget.race.currentLapNumber,
+                                            isInPitLane:
+                                                widget.race.isInPitLane,
+                                            suggestedFuel:
+                                                widget.race.suggestedFuel,
                                           ),
                                         ),
                                         const SizedBox(width: 5),

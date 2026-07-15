@@ -18,12 +18,15 @@ class RaceViewState {
     required this.distanceFromTargetMs,
     required this.targetAvgLapTimeMs,
     required this.lastUpdatedAt,
+    required this.isInPitLane,
+    required this.suggestedFuel,
     this.elapsedTime = Duration.zero,
     this.totalDistanceMeters = 0,
     this.lapDistanceMeters = 0,
     this.trackLength = 0,
     this.currentLap,
     this.lastCompletedLap,
+
   });
 
   factory RaceViewState.initial(AppConfig config) {
@@ -46,6 +49,8 @@ class RaceViewState {
       trackLength: 0,
       lastUpdatedAt: DateTime.now(),
       elapsedTime: Duration.zero,
+      isInPitLane: false,
+      suggestedFuel: 0,
     );
   }
 
@@ -119,7 +124,10 @@ class RaceViewState {
       lapDistanceMeters: race.laps.isNotEmpty ? race.laps.last.distanceMeters : 0,
       trackLength: race.trackLength,
       lastUpdatedAt: DateTime.now(),
+      isInPitLane: race.isInPitLane,
+      suggestedFuel: race.suggestedFuel,
       elapsedTime: elapsedTime,
+
     );
   }
 
@@ -144,6 +152,8 @@ class RaceViewState {
   final double trackLength;
   final DateTime lastUpdatedAt;
   final Duration elapsedTime;
+  final bool isInPitLane;
+  final double suggestedFuel;
 
   Duration get remainingTime {
     final remaining = config.targetRaceTime - elapsedTime;

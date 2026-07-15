@@ -172,6 +172,7 @@ class AppRuntimeController extends ChangeNotifier with WidgetsBindingObserver {
   String? _logsDirectoryPath;
   int _currentGear = 1;
   final List<double> _recentSpeeds = [];
+  final List<double> _recentFuels = [];
   bool _isInPitLane = false;
 
   bool get hasSelectedPlaystation => _replayMode || _playstationAddress != null;
@@ -410,23 +411,44 @@ class AppRuntimeController extends ChangeNotifier with WidgetsBindingObserver {
 
   void _updatePitLaneStatus(Gt7TelemetryPacket packet) {
     _recentSpeeds.add(packet.speedMps);
+    _recentFuels.add(packet.fuelLevel);
+
+    final precPitLaneStatus = _isInPitLane;
     if (_recentSpeeds.length > 5) {
       _recentSpeeds.removeAt(0);
     }
 
+    if (_recentFuels.length > 5) {
+      _recentFuels.removeAt(0);
+    }
+    final gear = packet.currentGear;
+    bool sameFuel = false;
+    if (_recentFuels.length == 5) {
+      final firstFuel = _recentFuels.first;
+      sameFuel = _recentFuels.every((f) => f == firstFuel);
+    }
+
+    bool sameSpeed = false;
     if (_recentSpeeds.length == 5) {
       final firstSpeed = _recentSpeeds.first;
-      final allSame = _recentSpeeds.every((s) => s == firstSpeed);
+      //speed is 0(50) Km/h
+      // speed [49,51] Kmh (13,89ms) 1Km/h = 0,28 m/s
+      sameSpeed = _recentSpeeds.every((s) => (s - firstSpeed).abs() <= 0.288889);
 
-      if (allSame) {
-        if (!_isInPitLane) {
-          _isInPitLane = true;
-          _race.notifyPitLane(packet.currentLap, packet.fuelLevel);
-        }
-      } else {
-        _isInPitLane = false;
-      }
     }
+
+    if (sameSpeed && sameFuel && gear == 1) {
+      if (!_isInPitLane) {
+        _isInPitLane = true;
+        _race.notifyPitLane(packet.currentLap, packet.fuelLevel,true);
+      }
+    } else {
+      if (precPitLaneStatus) {
+        _race.notifyPitLane(packet.currentLap, packet.fuelLevel, false);
+      }
+      _isInPitLane = false;
+    }
+
   }
 
   void _syncLapHistory(Gt7TelemetryPacket packet) {

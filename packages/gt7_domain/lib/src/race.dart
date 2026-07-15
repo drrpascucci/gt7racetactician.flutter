@@ -43,6 +43,8 @@ class Race {
   double currentRefuelQty = 100;
   int raceLaps;
   double raceTimeMs;
+  bool isInPitLane = false;
+  double suggestedFuel = 0;
 
   int get predictedPitWindowEnd =>
       predictedStints.isNotEmpty ? predictedStints.first.endLap : -1;
@@ -400,8 +402,8 @@ class Race {
     _eventController.close();
   }
 
-  void notifyPitLane(int lapNumber, double fuelLevel) {
-    _eventController.add(PitLaneEvent(lapNumber, fuelLevel));
+  void notifyPitLane(int lapNumber, double fuelLevel, bool isInPit) {
+    _eventController.add(PitLaneEvent(lapNumber, fuelLevel, isInPit));
   }
 
   double _timeToLapMs(int lapNumber) {

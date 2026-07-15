@@ -54,7 +54,7 @@ void main() {
 
       expect(race.currentLapNumber, 2);
       expect(race.avgLapTimeMs(), closeTo(60666.666666666664, 0.000001));
-      expect(race.averageConsumptionPerLap, 10);
+      expect(race.avgConsumptionPerLap, 10);
       expect(race.distanceFromTargetMs(2), 10000);
       expect(race.predictedPitWindowEnd, 10);
       expect(race.estimatedTotalFuelToEnd(2), 90);
@@ -108,7 +108,7 @@ void main() {
         );
 
         expect(race.lastRefuelLap, 3);
-        expect(race.averageConsumptionPerLap, 10);
+        expect(race.avgConsumptionPerLap, 10);
         expect(race.lastLapConsumption, 10);
         expect(race.predictedPitWindowEnd, 12);
 
@@ -122,7 +122,7 @@ void main() {
           ),
         );
 
-        expect(race.averageConsumptionPerLap, 11);
+        expect(race.avgConsumptionPerLap, 11);
         expect(race.lastLapConsumption, 11);
       },
     );
@@ -157,7 +157,7 @@ void main() {
       }
 
       expect(race.avgLapTimeMs(), closeTo(66666.66666666667, 0.000001));
-      expect(race.averageConsumptionPerLap, 42.5);
+      expect(race.avgConsumptionPerLap, 42.5);
       expect(race.predictedPitWindowEnd, 2);
       expect(race.avgTargetTimeMs, 45000);
 
@@ -222,7 +222,7 @@ void main() {
         ),
       );
 
-      expect(race.averageConsumptionPerLap, 0);
+      expect(race.avgConsumptionPerLap, 0);
       expect(race.predictedStints, isEmpty);
       expect(race.estimatedTotalFuelToEnd(2), 0);
     });
