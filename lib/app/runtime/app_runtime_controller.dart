@@ -171,9 +171,12 @@ class AppRuntimeController extends ChangeNotifier with WidgetsBindingObserver {
   String? _lastReplayLogFilePath;
   String? _logsDirectoryPath;
   int _currentGear = 1;
+  final List<double> _recentSpeeds = [];
+  bool _isInPitLane = false;
 
   bool get hasSelectedPlaystation => _replayMode || _playstationAddress != null;
   bool get isReplayMode => _replayMode;
+  bool get isInPitLane => _isInPitLane;
   String? get activeLogFilePath => _activeLogFilePath;
   String? get lastReplayLogFilePath => _lastReplayLogFilePath;
   double get activeReplaySpeedMultiplier => _replayMode
@@ -253,6 +256,8 @@ class AppRuntimeController extends ChangeNotifier with WidgetsBindingObserver {
     _sessionStartTime = null;
     _minimumTireTemperatures = _zeroWheelValues;
     _maximumTireTemperatures = _zeroWheelValues;
+    _recentSpeeds.clear();
+    _isInPitLane = false;
     _emitTelemetryStateImmediately();
     _emitRaceState();
   }
@@ -325,6 +330,7 @@ class AppRuntimeController extends ChangeNotifier with WidgetsBindingObserver {
 
     _updateDistance(packet);
     _updateRaceModel(packet);
+    _updatePitLaneStatus(packet);
     _syncLapHistory(packet);
     _syncTireTemperatureExtremes(packet.tireTemperatures);
     _currentGear = packet.currentGear;
@@ -402,6 +408,27 @@ class AppRuntimeController extends ChangeNotifier with WidgetsBindingObserver {
     _race.currentFuelLevel = packet.fuelLevel;
   }
 
+  void _updatePitLaneStatus(Gt7TelemetryPacket packet) {
+    _recentSpeeds.add(packet.speedMps);
+    if (_recentSpeeds.length > 5) {
+      _recentSpeeds.removeAt(0);
+    }
+
+    if (_recentSpeeds.length == 5) {
+      final firstSpeed = _recentSpeeds.first;
+      final allSame = _recentSpeeds.every((s) => s == firstSpeed);
+
+      if (allSame) {
+        if (!_isInPitLane) {
+          _isInPitLane = true;
+          _race.notifyPitLane(packet.currentLap, packet.fuelLevel);
+        }
+      } else {
+        _isInPitLane = false;
+      }
+    }
+  }
+
   void _syncLapHistory(Gt7TelemetryPacket packet) {
     final lapNumber = packet.currentLap < 1 ? 1 : packet.currentLap;
 
@@ -423,6 +450,8 @@ class AppRuntimeController extends ChangeNotifier with WidgetsBindingObserver {
       _currentLapNumber = null;
       _totalDistanceMeters = 0;
       _lapDistanceMeters = 0;
+      _recentSpeeds.clear();
+      _isInPitLane = false;
       final lap0 = RaceLap(
         lapNumber: 0,
         fuel: packet.fuelCapacity > 0 ? packet.fuelCapacity : packet.fuelLevel,

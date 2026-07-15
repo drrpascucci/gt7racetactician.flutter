@@ -63,6 +63,7 @@ class Race {
 
   }
 
+
   int get currentLapNumber => laps.isNotEmpty ? laps.last.lapNumber : -1;
 
   List<RaceStint> get predictedStints => computeStintPredictions();
@@ -78,7 +79,7 @@ class Race {
     return (raceTimeMs - pitStopAdjustmentMs) / raceLaps;
   }
 
-  double get averageConsumptionPerLap => effectiveConsumptionPerLap;
+
 
   double get liveConsumptionPerLap {
     if (laps.isEmpty || trackLength <= 0) return avgConsumptionPerLap;
@@ -240,7 +241,7 @@ class Race {
 
     // Handle lap completion logic
     if (!wasComplete && lap.complete) {
-      final isPitStop = lastLap != null && lap.fuel > lastLap.fuel;
+      final isPitStop = lastLap != null && lap.fuel >= lastLap.fuel;
       if (isPitStop && lap.lapNumber > 1) {
         lastRefuelLap = lap.lapNumber;
       } else {
@@ -399,6 +400,10 @@ class Race {
     _eventController.close();
   }
 
+  void notifyPitLane(int lapNumber, double fuelLevel) {
+    _eventController.add(PitLaneEvent(lapNumber, fuelLevel));
+  }
+
   double _timeToLapMs(int lapNumber) {
     var totalTimeMs = 0.0;
     var lapCount = 0;
@@ -412,6 +417,12 @@ class Race {
       totalTimeMs += avgLapTimeMs() * (lapNumber - lapCount);
     }
     return totalTimeMs;
+  }
+
+  double suggestedRefuel(int lapNumber) {
+    final remainingLaps = raceLaps - lapNumber;
+    final fuelToEnd = remainingLaps * avgConsumptionPerLap;
+    return fuelToEnd / predictedStints.length;
   }
 
   RaceLap? _lapForNumber(int lapNumber) {

@@ -28,3 +28,9 @@ class PositionChangedEvent extends RaceEvent {
 
   PositionChangedEvent(this.oldPosition, this.newPosition);
 }
+
+class PitLaneEvent extends RaceEvent {
+  final int lapNumber;
+  final double fuelLevel;
+  PitLaneEvent(this.lapNumber, this.fuelLevel);
+}

@@ -106,7 +106,7 @@ class RaceViewState {
       currentLapNumber: race.currentLapNumber < 0 ? 0 : race.currentLapNumber,
       completedLapCount: completedLaps.length,
       averageLapTimeMs: averageLapTimeMs,
-      averageConsumptionPerLap: race.averageConsumptionPerLap,
+      averageConsumptionPerLap: race.avgConsumptionPerLap,
       predictedPitWindowStart: race.predictedPitWindowStart,
       predictedPitWindowEnd: race.predictedPitWindowEnd,
       estimatedFuelToEnd: lapNumberForEstimates <= 0
