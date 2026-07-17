@@ -26,7 +26,8 @@ class SmartphoneDashboard extends StatelessWidget {
     final temps = telemetry.tireTemperatures;
     final targetLapMs = race.targetAvgLapTimeMs;
     final lastLapDelta = race.lastCompletedLap?.deltaFromTargetMs ?? -10000.0;
-    final hasLastLap = race.lastCompletedLap != null;
+    //we can't have a delta if we haven't completed a lap
+    final hasLastLap = race.lastCompletedLap != null && race.currentLapNumber > 1;
     final avgDelta = (race.averageLapTimeMs > 0 && targetLapMs > 0)
         ? race.averageLapTimeMs - targetLapMs
         : -10000.0;
