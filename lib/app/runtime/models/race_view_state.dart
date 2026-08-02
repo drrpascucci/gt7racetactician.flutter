@@ -11,8 +11,9 @@ class RaceViewState {
     required this.completedLapCount,
     required this.averageLapTimeMs,
     required this.averageConsumptionPerLap,
+    required this.nextPitLap,
     required this.predictedPitWindowStart,
-    required this.predictedPitWindowEnd,
+    required this.remainingStops,
     required this.estimatedFuelToEnd,
     required this.estimatedTotalTimeMs,
     required this.distanceFromTargetMs,
@@ -24,9 +25,11 @@ class RaceViewState {
     this.totalDistanceMeters = 0,
     this.lapDistanceMeters = 0,
     this.trackLength = 0,
+    this.rangeMeters = 0,
+    this.remainingMeters = 0,
+    this.finishesWithoutStopping = false,
     this.currentLap,
     this.lastCompletedLap,
-
   });
 
   factory RaceViewState.initial(AppConfig config) {
@@ -38,8 +41,9 @@ class RaceViewState {
       completedLapCount: 0,
       averageLapTimeMs: 0,
       averageConsumptionPerLap: 0,
+      nextPitLap: -1,
       predictedPitWindowStart: -1,
-      predictedPitWindowEnd: -1,
+      remainingStops: 0,
       estimatedFuelToEnd: 0,
       estimatedTotalTimeMs: 0,
       distanceFromTargetMs: 0,
@@ -57,14 +61,16 @@ class RaceViewState {
   factory RaceViewState.fromRace({
     required AppConfig config,
     required Race race,
-    double totalDistanceMeters = 0,
     Duration elapsedTime = Duration.zero,
   }) {
-    final predictedStints = List<RaceStint>.unmodifiable(race.predictedStints);
+    final plan = race.plan;
+    final predictedStints = List<RaceStint>.unmodifiable(plan.stints);
     final pitStopAdjustmentMs =
         race.pitLaneTimeMs * (predictedStints.length - 1).clamp(0, 999);
 
-    final effectiveTargetLaps = race.raceLaps > 0 ? race.raceLaps : config.targetLaps;
+    final effectiveTargetLaps = race.raceLaps > 0
+        ? race.raceLaps
+        : config.targetLaps;
     final targetAvgLapTimeMs = effectiveTargetLaps <= 0
         ? 0.0
         : (race.raceTimeMs - pitStopAdjustmentMs) / effectiveTargetLaps;
@@ -77,7 +83,9 @@ class RaceViewState {
           lapTimeMs: lap.lapTimeMs,
           position: lap.position,
           complete: lap.complete,
-          targetTimeMs: lap.targetTimeMs > 0 ? lap.targetTimeMs : targetAvgLapTimeMs,
+          targetTimeMs: lap.targetTimeMs > 0
+              ? lap.targetTimeMs
+              : targetAvgLapTimeMs,
           distanceMeters: lap.distanceMeters,
         ),
       ),
@@ -87,18 +95,16 @@ class RaceViewState {
         .where((lap) => lap.complete && lap.lapNumber > 0)
         .toList(growable: false);
     final lastCompletedLap = completedLaps.isEmpty ? null : completedLaps.last;
-    final lapNumberForEstimates = race.currentLapNumber <= 0
-        ? completedLaps.length
-        : race.currentLapNumber;
-    final averageLapTimeMs = completedLaps.isEmpty
-        ? 0.0
-        : completedLaps.fold<double>(0, (total, lap) => total + lap.lapTimeMs) /
-              completedLaps.length;
+
+    // The moving-window average tracks changing conditions; the whole-race
+    // projection below deliberately uses it too so the delta reacts to weather.
+    final averageLapTimeMs = race.avgLapTimeMs();
 
     final estimatedTotalTimeMs = averageLapTimeMs <= 0
         ? 0.0
         : averageLapTimeMs * effectiveTargetLaps;
-    final distanceFromTargetMs = estimatedTotalTimeMs <= 0 || config.targetRaceTime.inMilliseconds <= 0
+    final distanceFromTargetMs =
+        estimatedTotalTimeMs <= 0 || config.targetRaceTime.inMilliseconds <= 0
         ? 0.0
         : estimatedTotalTimeMs - config.targetRaceTime.inMilliseconds;
 
@@ -112,22 +118,23 @@ class RaceViewState {
       completedLapCount: completedLaps.length,
       averageLapTimeMs: averageLapTimeMs,
       averageConsumptionPerLap: race.avgConsumptionPerLap,
-      predictedPitWindowStart: race.predictedPitWindowStart,
-      predictedPitWindowEnd: race.predictedPitWindowEnd,
-      estimatedFuelToEnd: lapNumberForEstimates <= 0
-          ? 0
-          : race.estimatedTotalFuelToEnd(lapNumberForEstimates),
+      nextPitLap: plan.nextPitLap,
+      predictedPitWindowStart: plan.earliestPitLap,
+      remainingStops: plan.remainingStops,
+      estimatedFuelToEnd: race.estimatedTotalFuelToEnd(),
       estimatedTotalTimeMs: estimatedTotalTimeMs,
       distanceFromTargetMs: distanceFromTargetMs,
       targetAvgLapTimeMs: targetAvgLapTimeMs,
-      totalDistanceMeters: totalDistanceMeters,
-      lapDistanceMeters: race.laps.isNotEmpty ? race.laps.last.distanceMeters : 0,
+      totalDistanceMeters: race.odometer.totalMeters,
+      lapDistanceMeters: race.odometer.lapMeters,
       trackLength: race.trackLength,
+      rangeMeters: plan.rangeMeters,
+      remainingMeters: plan.remainingMeters,
+      finishesWithoutStopping: plan.finishesWithoutStopping,
       lastUpdatedAt: DateTime.now(),
       isInPitLane: race.isInPitLane,
-      suggestedFuel: race.suggestedFuel,
+      suggestedFuel: plan.suggestedRefuelLitres,
       elapsedTime: elapsedTime,
-
     );
   }
 
@@ -139,21 +146,46 @@ class RaceViewState {
   final int currentLapNumber;
   final int completedLapCount;
   final double averageLapTimeMs;
+
+  /// Litres per lap, derived from the distance-based consumption rate.
   final double averageConsumptionPerLap;
+
   /// Target average lap time adjusted for predicted pit stops (ms).
   final double targetAvgLapTimeMs;
+
+  /// Lap at the end of which the driver must pit, or -1 when unknown.
+  final int nextPitLap;
+
+  /// Earliest lap the driver can pit and still finish on the remaining stops.
   final int predictedPitWindowStart;
-  final int predictedPitWindowEnd;
+
+  /// Latest lap the driver can pit without running dry. Alias of [nextPitLap],
+  /// kept because the dashboard shows the window as a start/end pair.
+  int get predictedPitWindowEnd => nextPitLap;
+
+  final int remainingStops;
   final double estimatedFuelToEnd;
   final double estimatedTotalTimeMs;
   final double distanceFromTargetMs;
   final double totalDistanceMeters;
   final double lapDistanceMeters;
   final double trackLength;
+
+  /// Metres coverable on the fuel on board.
+  final double rangeMeters;
+
+  /// Metres left before the flag.
+  final double remainingMeters;
+
+  /// True when the current load already reaches the flag.
+  final bool finishesWithoutStopping;
+
   final DateTime lastUpdatedAt;
   final Duration elapsedTime;
   final bool isInPitLane;
   final double suggestedFuel;
+
+  bool get hasStrategyData => trackLength > 0 && averageConsumptionPerLap > 0;
 
   Duration get remainingTime {
     final remaining = config.targetRaceTime - elapsedTime;

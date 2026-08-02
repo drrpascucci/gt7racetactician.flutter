@@ -1,230 +1,292 @@
 import 'dart:async';
 import 'dart:math';
 
+import 'package:gt7_domain/src/fuel_consumption_model.dart';
 import 'package:gt7_domain/src/race_enums.dart';
 import 'package:gt7_domain/src/race_event.dart';
 import 'package:gt7_domain/src/race_lap.dart';
+import 'package:gt7_domain/src/race_odometer.dart';
 import 'package:gt7_domain/src/race_stint.dart';
+import 'package:gt7_domain/src/stint_planner.dart';
 
+/// Live model of the race in progress.
+///
+/// All strategy maths runs on distance: [RaceOdometer] owns how far the car has
+/// gone, [FuelConsumptionModel] turns that into litres per metre, and
+/// [StintPlanner] converts the resulting range back into the lap numbers the
+/// driver reads. Nothing here assumes a pit stop happens at the end of a lap.
 class Race {
   Race(
-    this.raceType,
-    this.raceLaps,
-    this.raceTimeMs, {
+    RaceType raceType,
+    int raceLaps,
+    double raceTimeMs, {
     this.pitLaneTimeMs = 0,
     this.raceStrategy = RaceStrategy.frontload,
-  }) : targetLapTimeMs = raceLaps == 0 ? 0 : raceTimeMs / raceLaps {
+    int consumptionWindowLaps = FuelConsumptionModel.defaultWindowLaps,
+    this.lapTimeWindowLaps = defaultLapTimeWindowLaps,
+  }) : _raceType = raceType,
+       _raceLaps = raceLaps,
+       _raceTimeMs = raceTimeMs,
+       targetLapTimeMs = raceLaps == 0 ? 0 : raceTimeMs / raceLaps,
+       _consumptionWindowLaps = consumptionWindowLaps {
+    _fuel = FuelConsumptionModel(windowLaps: consumptionWindowLaps);
     reset();
   }
+
+  /// Laps averaged when estimating remaining laps in a timed race. A moving
+  /// window tracks changing conditions instead of diluting them in a
+  /// whole-race average.
+  static const int defaultLapTimeWindowLaps = 5;
 
   final _eventController = StreamController<RaceEvent>.broadcast();
   Stream<RaceEvent> get events => _eventController.stream;
 
   final List<RaceLap> laps = <RaceLap>[];
 
+  final RaceOdometer odometer = RaceOdometer();
+  late FuelConsumptionModel _fuel;
+  final StintPlanner _planner = const StintPlanner();
+  final int _consumptionWindowLaps;
+
+  /// Laps averaged for lap-time estimates.
+  final int lapTimeWindowLaps;
+
+  FuelConsumptionModel get fuelModel => _fuel;
+
   int lastRefuelLap = 0;
   int _lastEventLap = -1;
   int _lastEventPosition = -1;
   double _lastEventFuel = -1;
   bool _raceStartedFired = false;
-  double avgConsumptionPerLap = 0;
-  double trackLength = 0;
-  double currentFuelLevel = 100;
+
+  double currentFuelLevel = 0;
   double pitLaneTimeMs;
-  double predictedRefuelQty = 100;
-  double tankCapacity = 100;
   String trackName = '';
   bool debug = false;
-  RaceType raceType;
   RaceStrategy raceStrategy;
   int targetLaps = 0;
   double targetLapTimeMs;
   double lastLapConsumption = 0;
-  double currentRefuelQty = 100;
-  int raceLaps;
-  double raceTimeMs;
   bool isInPitLane = false;
-  double suggestedFuel = 0;
 
-  int get predictedPitWindowEnd =>
-      predictedStints.isNotEmpty ? predictedStints.first.endLap : -1;
+  // Race parameters are rewritten by the runtime on every packet, so they only
+  // drop the cached plan when the value genuinely changes.
+  RaceType _raceType;
+  int _raceLaps;
+  double _raceTimeMs;
+  double _tankCapacity = 100;
 
-  RaceStint? shortestStint() {
-    if (predictedStints.isEmpty) { return null; }
-
-    return predictedStints.reduce((a, b) => a.predictedFuelUsed < b.predictedFuelUsed ? a : b);
+  RaceType get raceType => _raceType;
+  set raceType(RaceType value) {
+    if (_raceType == value) return;
+    _raceType = value;
+    _invalidatePlan();
   }
 
-  int get predictedPitWindowStart {
-    if (predictedStints.isEmpty) return -1;
-    if (predictedStints.length > 3) return predictedPitWindowEnd;
-    int maxLapsWithFull = (tankCapacity / avgConsumptionPerLap).floor().toInt();
-    int start = raceLaps - (predictedStints.length * maxLapsWithFull) + 1;
-    if (start > predictedPitWindowEnd) return -1;
-    return start;
-
+  int get raceLaps => _raceLaps;
+  set raceLaps(int value) {
+    if (_raceLaps == value) return;
+    _raceLaps = value;
+    _invalidatePlan();
   }
 
+  double get raceTimeMs => _raceTimeMs;
+  set raceTimeMs(double value) {
+    if (_raceTimeMs == value) return;
+    _raceTimeMs = value;
+    _invalidatePlan();
+  }
+
+  double get tankCapacity => _tankCapacity;
+  set tankCapacity(double value) {
+    if (_tankCapacity == value) return;
+    _tankCapacity = value;
+    _invalidatePlan();
+  }
+
+  /// Metres of travel after which the plan is rebuilt.
+  ///
+  /// The strategy moves slowly, so recomputing it on every 60 Hz packet is
+  /// wasted work on a phone. At racing speed 40 m is roughly one second; the
+  /// pit lap can therefore lag reality by at most 40 m, under 1% of a lap.
+  static const double planRefreshMeters = 40;
+
+  StintPlan? _cachedPlan;
+  double _planComputedAtMeters = 0;
+  bool _wasRefuelling = false;
+
+  /// Number of times the plan has been rebuilt. Exposed for tests and
+  /// diagnostics, so the refresh rate can be asserted rather than assumed.
+  int planComputations = 0;
+
+  // ---------------------------------------------------------------------------
+  // Telemetry intake
+  // ---------------------------------------------------------------------------
+
+  /// Adds the metres covered since the previous telemetry packet.
+  ///
+  /// Deliberately does not drop the cached plan: [plan] rebuilds itself once
+  /// [planRefreshMeters] have gone by.
+  void recordDistance(double deltaMeters) {
+    if (deltaMeters <= 0) {
+      return;
+    }
+    odometer.addMeters(deltaMeters);
+  }
+
+  /// Feeds the current fuel reading.
+  ///
+  /// A rising level is the only unambiguous refuelling signal GT7 gives us, so
+  /// it anchors the consumption window and the stint that follows.
+  void recordFuel(double fuel) {
+    currentFuelLevel = fuel;
+    final startedRefuelling = _fuel.update(
+      odometerMeters: odometer.totalMeters,
+      fuel: fuel,
+    );
+
+    if (startedRefuelling) {
+      lastRefuelLap = odometer.currentLap;
+      odometer.markRefuel();
+      _eventController.add(
+        RefuelStartedEvent(odometer.currentLap, fuel, odometer.totalMeters),
+      );
+    }
+
+    // Refresh at both ends of the stop, but hold the plan steady in between:
+    // the driver reads a target fuel figure while filling, and it must not
+    // count down as the tank fills.
+    if (_fuel.isRefuelling != _wasRefuelling) {
+      _wasRefuelling = _fuel.isRefuelling;
+      _invalidatePlan();
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Derived strategy figures
+  // ---------------------------------------------------------------------------
+
+  /// Derived length of one lap in metres, 0 until a clean lap completes.
+  double get trackLength => odometer.trackLength;
+
+  /// Litres burned per metre over the moving window.
+  double get fuelPerMeter => _fuel.fuelPerMeter;
+
+  /// Litres burned over one lap, derived from [fuelPerMeter].
+  double get avgConsumptionPerLap => _fuel.fuelPerLap(trackLength);
+
+  /// Metres the car can still cover on the fuel on board.
+  double get rangeMeters => _fuel.rangeMeters;
+
+  /// Current strategy, rebuilt at most once every [planRefreshMeters].
+  ///
+  /// Discrete events — a new lap, the start or end of refuelling, a change of
+  /// race parameters — drop the cache immediately, so nothing the driver acts
+  /// on is ever stale.
+  StintPlan get plan {
+    final cached = _cachedPlan;
+    if (cached != null &&
+        odometer.totalMeters - _planComputedAtMeters < planRefreshMeters) {
+      return cached;
+    }
+    _planComputedAtMeters = odometer.totalMeters;
+    planComputations++;
+    return _cachedPlan = _computePlan();
+  }
+
+  List<RaceStint> get predictedStints => plan.stints;
+
+  /// Lap at the end of which the driver must pit, or -1 when unknown.
+  int get nextPitLap => plan.nextPitLap;
+
+  /// Latest lap the driver can pit without running dry. Alias of [nextPitLap],
+  /// kept because the dashboard reads the window as a start/end pair.
+  int get predictedPitWindowEnd => plan.nextPitLap;
+
+  /// Earliest lap the driver can pit and still finish on the remaining stops.
+  int get predictedPitWindowStart => plan.earliestPitLap;
+
+  int get remainingStops => plan.remainingStops;
+
+  double get suggestedFuel => plan.suggestedRefuelLitres;
 
   int get currentLapNumber => laps.isNotEmpty ? laps.last.lapNumber : -1;
 
-  List<RaceStint> get predictedStints => computeStintPredictions();
+  /// Laps fully completed, ignoring the lap-zero sentinel.
+  int get completedLapCount =>
+      laps.where((lap) => lap.complete && lap.lapNumber > 0).length;
+
+  RaceStint? shortestStint() {
+    final stints = predictedStints;
+    if (stints.isEmpty) {
+      return null;
+    }
+    return stints.reduce(
+      (a, b) => a.predictedFuelUsed < b.predictedFuelUsed ? a : b,
+    );
+  }
 
   double get avgTargetTimeMs {
     if (raceLaps == 0) {
       return 0;
     }
-    final pitStopAdjustmentMs = max(
-      pitLaneTimeMs * (predictedStints.length - 1),
-      0,
+    final stops = max(predictedStints.length - 1, 0);
+    return (raceTimeMs - pitLaneTimeMs * stops) / raceLaps;
+  }
+
+  StintPlan _computePlan() {
+    return _planner.plan(
+      raceType: raceType,
+      raceLaps: raceLaps,
+      raceTimeMs: raceTimeMs,
+      elapsedTimeMs: elapsedTimeMs(),
+      completedLaps: completedLapCount,
+      currentStintStartLap: max(lastRefuelLap, 1),
+      trackLength: trackLength,
+      lapMeters: odometer.lapMeters,
+      currentFuel: currentFuelLevel,
+      tankCapacity: tankCapacity,
+      fuelPerMeter: fuelPerMeter,
+      avgLapTimeMs: avgLapTimeMs(),
     );
-    return (raceTimeMs - pitStopAdjustmentMs) / raceLaps;
   }
 
-
-
-  double get liveConsumptionPerLap {
-    if (laps.isEmpty || trackLength <= 0) return avgConsumptionPerLap;
-
-    final currentLap = laps.last;
-    if (currentLap.distanceMeters <= 100) return avgConsumptionPerLap;
-
-    final startFuel = currentLap.fuelAtStart > 0
-        ? currentLap.fuelAtStart
-        : tankCapacity;
-
-    final fuelUsed = startFuel - currentLap.fuel;
-    if (fuelUsed <= 0) return avgConsumptionPerLap;
-
-    return (fuelUsed / currentLap.distanceMeters) * trackLength;
+  void _invalidatePlan() {
+    _cachedPlan = null;
+    _planComputedAtMeters = odometer.totalMeters;
   }
 
-  double get effectiveConsumptionPerLap {
-    final live = liveConsumptionPerLap;
-    if (live > 0 && live < tankCapacity) {
-      // Blend live with historical for stability if we have historical data
-      if (avgConsumptionPerLap > 0) {
-        return (avgConsumptionPerLap * 0.7) + (live * 0.3);
-      }
-      return live;
-    }
-    return avgConsumptionPerLap;
-  }
-
-  List<RaceStint> computeStintPredictions() {
-    final stints = <RaceStint>[];
-    var remainingLaps = -1;
-
-    if (laps.isEmpty) {
-      return stints;
-    }
-
-    if (raceType == RaceType.lapRace) {
-      remainingLaps = raceLaps - currentLapNumber;
-    } else {
-      final remainingTimeMs = raceTimeMs - _timeToLapMs(currentLapNumber);
-      final averageLapTime = avgLapTimeMs();
-      if (averageLapTime > 0) {
-        remainingLaps = (remainingTimeMs / averageLapTime).ceil();
-      }
-    }
-
-    if (remainingLaps < 0 || effectiveConsumptionPerLap <= 0) {
-      return stints;
-    }
-
-    // Defensive check: ensure effectiveConsumptionPerLap is positive before division
-    assert(effectiveConsumptionPerLap > 0, 'effectiveConsumptionPerLap must be > 0');
-    
-    final lapsWithFullTank = (tankCapacity / effectiveConsumptionPerLap).floor();
-    final lapsWithCurrentFuel = (laps.last.fuel / effectiveConsumptionPerLap).floor();
-
-    var stintStart = max(lastRefuelLap, 1);
-    var stintEnd = currentLapNumber + lapsWithCurrentFuel;
-
-    while (stintStart <= raceLaps) {
-      final startTimeMs = _timeToLapMs(stintStart);
-      final averageLapTime = avgLapTimeMs();
-      final endTimeMs =
-          startTimeMs + (stintEnd - stintStart + 1) * averageLapTime;
-
-      stints.add(
-        RaceStint(
-          stintNumber: stints.length + 1,
-          startLap: stintStart,
-          startTimeMs: startTimeMs,
-          endLap: stintEnd,
-          endTimeMs: endTimeMs,
-          predictedFuelUsed: min(
-            tankCapacity,
-            (stintEnd - stintStart + 1 + 0.5) * effectiveConsumptionPerLap,
-          ),
-        ),
-      );
-
-      stintStart = stintEnd + 1;
-      if (stintStart > raceLaps) {
-        break;
-      }
-
-      if (raceType == RaceType.lapRace) {
-        remainingLaps = raceLaps - stintEnd;
-      } else {
-        final remainingTimeMs = raceTimeMs - (stintEnd * averageLapTime);
-        if (averageLapTime > 0) {
-          remainingLaps = (remainingTimeMs / averageLapTime).ceil();
-        } else {
-          remainingLaps = 0;
-        }
-      }
-      
-      final lapsInStint = max(1, min<int>(lapsWithFullTank, remainingLaps));
-      stintEnd = stintStart + lapsInStint - 1;
-
-      // Safety break to prevent infinite loops if logic fails to advance
-      if (stints.length > 500) {
-        break;
-      }
-    }
-
-    return stints;
-  }
+  // ---------------------------------------------------------------------------
+  // Lap bookkeeping
+  // ---------------------------------------------------------------------------
 
   void addOrUpdateLap(RaceLap lap) {
     if (lap.lapNumber < 0) {
       return;
     }
-    //restart. reseet all
+
+    // Lap 1 reappearing after a full race means the session restarted.
     if (lap.lapNumber == 1 && laps.length > 1) {
-      this.reset();
+      reset();
     }
 
     if (lap.fuelAtStart == -1) {
       lap.fuelAtStart = lap.fuel;
     }
 
-    RaceLap? existingLap;
-    for (final l in laps) {
-      if (l.lapNumber == lap.lapNumber) {
-        existingLap = l;
-        break;
-      }
-    }
-
-    final bool wasComplete = existingLap?.complete ?? false;
-    final lastLap = laps.isNotEmpty ? laps.last : null;
-    final lastFuel = lastLap?.fuel ?? 100;
+    final existingLap = _lapForNumber(lap.lapNumber);
+    final previousLap = laps.isNotEmpty ? laps.last : null;
+    final previousFuel = previousLap?.fuel ?? lap.fuel;
 
     if (existingLap != null) {
-
       final oldPosition = existingLap.position;
-      existingLap.lapTimeMs = lap.lapTimeMs;
-      existingLap.fuel = lap.fuel;
-      existingLap.fuelAtStart = lap.fuelAtStart;
-      existingLap.position = lap.position;
-      existingLap.distanceMeters = lap.distanceMeters;
-      existingLap.complete = lap.complete;
-      existingLap.targetTimeMs = avgTargetTimeMs;
+      existingLap
+        ..lapTimeMs = lap.lapTimeMs
+        ..fuel = lap.fuel
+        ..position = lap.position
+        ..distanceMeters = lap.distanceMeters
+        ..complete = lap.complete
+        ..targetTimeMs = avgTargetTimeMs;
 
       if (oldPosition != 0 && oldPosition != lap.position) {
         _eventController.add(PositionChangedEvent(oldPosition, lap.position));
@@ -233,7 +295,7 @@ class Race {
     } else {
       lap.targetTimeMs = avgTargetTimeMs;
       laps.add(lap);
-      existingLap = lap;
+      _onLapStarted(lap, previousLap, previousFuel);
     }
 
     if (!_raceStartedFired && lap.lapNumber == 1) {
@@ -241,161 +303,194 @@ class Race {
       _raceStartedFired = true;
     }
 
-    // Handle lap completion logic
-    if (!wasComplete && lap.complete) {
-      final isPitStop = lastLap != null && lap.fuel >= lastLap.fuel;
-      if (isPitStop && lap.lapNumber > 1) {
-        lastRefuelLap = lap.lapNumber;
-      } else {
-        final lapsSinceRefuel = lap.lapNumber - lastRefuelLap;
-        if (lapsSinceRefuel > 0) {
-          final refuelLap = _lapForNumber(lastRefuelLap);
-          if (refuelLap != null) {
-            final fuelUsedFromPitstop = refuelLap.fuelAtStart - lap.fuel;
-            lastLapConsumption = lastFuel - lap.fuel;
-            if (fuelUsedFromPitstop > 0) {
-              avgConsumptionPerLap = fuelUsedFromPitstop / lapsSinceRefuel;
-            }
-          }
-        }
-      }
-
-      if (lap.lapNumber > 0 && trackLength == 0) {
-        trackLength = lap.distanceMeters;
-      }
-    }
-
-    if (lap.lapNumber > _lastEventLap) {
-      _eventController.add(NewLapStartedEvent(lap.lapNumber, previousLap: lastLap));
-      _lastEventLap = lap.lapNumber;
-    }
-
     if (lap.position != 0 && lap.position != _lastEventPosition) {
       if (_lastEventPosition != -1) {
-        _eventController.add(PositionChangedEvent(_lastEventPosition, lap.position));
+        _eventController.add(
+          PositionChangedEvent(_lastEventPosition, lap.position),
+        );
       }
       _lastEventPosition = lap.position;
     }
 
-    if (avgConsumptionPerLap > 0) {
-      final remainingLaps = lap.fuel / avgConsumptionPerLap;
-      if (remainingLaps <= 2.0 &&
-          (lap.lapNumber > _lastEventLap ||
-              _lastEventFuel == -1 ||
-              (lap.fuel < _lastEventFuel - 1))) {
-        _eventController.add(LowFuelEvent(lap.fuel, remainingLaps));
-        _lastEventFuel = lap.fuel;
-      }
+    _emitLowFuelIfNeeded(lap);
+  }
+
+  void _onLapStarted(RaceLap lap, RaceLap? previousLap, double previousFuel) {
+    // Crossing the line moves the lap the driver is told to pit on, so the
+    // plan must be rebuilt now rather than at the next distance threshold.
+    _invalidatePlan();
+    odometer.startLap(lap.lapNumber);
+    _fuel.onLapStarted(
+      lapNumber: lap.lapNumber,
+      odometerMeters: odometer.totalMeters,
+      fuel: lap.fuel,
+    );
+
+    if (previousLap != null) {
+      lastLapConsumption = max(0, previousFuel - lap.fuel);
+    }
+
+    _eventController.add(
+      NewLapStartedEvent(lap.lapNumber, previousLap: previousLap),
+    );
+    _lastEventLap = lap.lapNumber;
+  }
+
+  void _emitLowFuelIfNeeded(RaceLap lap) {
+    final perLap = avgConsumptionPerLap;
+    if (perLap <= 0) {
+      return;
+    }
+    final remainingLaps = lap.fuel / perLap;
+    if (remainingLaps > 2.0) {
+      return;
+    }
+    final shouldEmit =
+        lap.lapNumber > _lastEventLap ||
+        _lastEventFuel == -1 ||
+        lap.fuel < _lastEventFuel - 1;
+    if (shouldEmit) {
+      _eventController.add(LowFuelEvent(lap.fuel, remainingLaps));
+      _lastEventFuel = lap.fuel;
     }
   }
 
-  double elapsedTimeMs([int lapNumber = -1,lapCount = -1]) {
-    var totalTimeMs = 0.0;
-    //computed avg on last lapCount laps.
-    if (lapCount > 0 && lapCount < laps.length) {
-      int lapsLen = laps.length;
-      int count = 0;
-      for(int i = lapsLen -1; count < lapCount && i > (lapsLen - lapCount);i--) {
-        if (laps[i].complete) {
-          totalTimeMs += laps[i].lapTimeMs;
-          count++;
-        }
-      }
-    } else {
-      for (final lap in laps) {
-        if (lap.complete && (lapNumber == -1 || lap.lapNumber <= lapNumber)) {
-          totalTimeMs += lap.lapTimeMs;
-        }
-      }
+  // ---------------------------------------------------------------------------
+  // Lap times
+  // ---------------------------------------------------------------------------
+
+  /// Completed racing laps, newest last. The lap-zero sentinel and the lap in
+  /// progress are excluded so averages are never diluted by partial data.
+  List<RaceLap> get _completedRacingLaps =>
+      laps.where((lap) => lap.complete && lap.lapNumber > 0).toList();
+
+  /// Total time of completed laps.
+  ///
+  /// When [upToLapNumber] is set, only laps up to that number count. When
+  /// [windowLaps] is set, only the most recent laps count.
+  double elapsedTimeMs({int upToLapNumber = -1, int windowLaps = -1}) {
+    var candidates = _completedRacingLaps;
+    if (upToLapNumber >= 0) {
+      candidates = candidates
+          .where((lap) => lap.lapNumber <= upToLapNumber)
+          .toList();
     }
-    return totalTimeMs;
+    if (windowLaps > 0 && candidates.length > windowLaps) {
+      candidates = candidates.sublist(candidates.length - windowLaps);
+    }
+    return candidates.fold<double>(0, (total, lap) => total + lap.lapTimeMs);
   }
 
+  /// Average lap time over the moving window.
+  ///
+  /// Defaults to [lapTimeWindowLaps] so a drying or wetting track shifts the
+  /// estimate quickly; pass `windowLaps: 0` for a whole-race average.
+  double avgLapTimeMs({int upToLapNumber = -1, int? windowLaps}) {
+    var candidates = _completedRacingLaps;
+    if (upToLapNumber >= 0) {
+      candidates = candidates
+          .where((lap) => lap.lapNumber <= upToLapNumber)
+          .toList();
+    }
+    if (candidates.isEmpty) {
+      return 0;
+    }
 
-  double estimatedTotalTimeMs(int lapNumber) {
-    final average = avgLapTimeMs(lapNumber);
+    final window = windowLaps ?? lapTimeWindowLaps;
+    if (window > 0 && candidates.length > window) {
+      candidates = candidates.sublist(candidates.length - window);
+    }
+
+    final total = candidates.fold<double>(
+      0,
+      (sum, lap) => sum + lap.lapTimeMs,
+    );
+    return total / candidates.length;
+  }
+
+  double estimatedTotalTimeMs([int upToLapNumber = -1]) {
+    final average = avgLapTimeMs(upToLapNumber: upToLapNumber);
     if (average == 0) {
       return 0;
     }
     return average * raceLaps;
   }
 
-  double estimatedTotalFuelToEnd(int lapNumber) {
-    if (avgConsumptionPerLap == 0) {
-      return 0;
-    }
-    return avgConsumptionPerLap * (raceLaps - lapNumber + 1);
-  }
-
-  double avgRefuel() {
-    if (predictedStints.isEmpty) {
-      return 0;
-    }
-    var totalFuel = 0.0;
-    for (final stint in predictedStints) {
-      totalFuel += stint.predictedFuelUsed;
-    }
-    return totalFuel / predictedStints.length;
-  }
-
-  double maxRefuel() {
-    var maxFuel = 0.0;
-    for (final stint in predictedStints) {
-      if (stint.predictedFuelUsed > maxFuel) {
-        maxFuel = stint.predictedFuelUsed;
-      }
-    }
-    return maxFuel;
-  }
-
-  double minRefuel() {
-    if (predictedStints.isEmpty) {
-      return 0;
-    }
-    var minFuel = predictedStints.first.predictedFuelUsed;
-    for (final stint in predictedStints) {
-      if (stint.predictedFuelUsed < minFuel) {
-        minFuel = stint.predictedFuelUsed;
-      }
-    }
-    return minFuel;
-  }
-
-  ///computes average lap time of first `lapNumber` laps
-  ///of all laps if lapNumber equals -1
-  double avgLapTimeMs([int lapNumber = -1,int lapCount = -1]) {
-    if (laps.isEmpty || lapNumber == 0 || lapCount == 0) {
-      return 0;
-    }
-    if (lapCount > 0) {
-      final divisor = lapCount.clamp(1, laps.length);
-    }
-    final divisor = lapNumber == -1 ? laps.length : lapNumber.clamp(1, laps.length);
-    return elapsedTimeMs(lapNumber,lapCount) / divisor;
-  }
-
-
-  double distanceFromTargetMs(int lapNumber,[int lapCount = 3]) {
-    final average = avgLapTimeMs(lapNumber,lapCount);
+  /// Projected finishing time minus the target race time.
+  double distanceFromTargetMs({int upToLapNumber = -1, int? windowLaps}) {
+    final average = avgLapTimeMs(
+      upToLapNumber: upToLapNumber,
+      windowLaps: windowLaps,
+    );
     if (average == 0 || raceTimeMs == 0) {
       return 0;
     }
     return (average * raceLaps) - raceTimeMs;
   }
 
+  // ---------------------------------------------------------------------------
+  // Fuel summaries
+  // ---------------------------------------------------------------------------
+
+  /// Litres needed to reach the flag from the current position.
+  double estimatedTotalFuelToEnd() {
+    final rate = fuelPerMeter;
+    if (rate <= 0) {
+      return 0;
+    }
+    return plan.remainingMeters * rate;
+  }
+
+  double avgRefuel() {
+    final stints = predictedStints;
+    if (stints.isEmpty) {
+      return 0;
+    }
+    final total = stints.fold<double>(
+      0,
+      (sum, stint) => sum + stint.predictedFuelUsed,
+    );
+    return total / stints.length;
+  }
+
+  double maxRefuel() {
+    final stints = predictedStints;
+    if (stints.isEmpty) {
+      return 0;
+    }
+    return stints
+        .map((stint) => stint.predictedFuelUsed)
+        .reduce((a, b) => a > b ? a : b);
+  }
+
+  double minRefuel() {
+    final stints = predictedStints;
+    if (stints.isEmpty) {
+      return 0;
+    }
+    return stints
+        .map((stint) => stint.predictedFuelUsed)
+        .reduce((a, b) => a < b ? a : b);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Lifecycle
+  // ---------------------------------------------------------------------------
+
   void reset() {
     laps.clear();
+    odometer.reset();
+    _fuel = FuelConsumptionModel(windowLaps: _consumptionWindowLaps);
     lastRefuelLap = 0;
     _lastEventLap = -1;
     _lastEventPosition = -1;
     _lastEventFuel = -1;
     _raceStartedFired = false;
-    avgConsumptionPerLap = 0;
-    trackLength = 0;
-    tankCapacity = 100;
-    predictedRefuelQty = -1;
-    currentRefuelQty = 100;
     lastLapConsumption = 0;
+    currentFuelLevel = 0;
+    isInPitLane = false;
+    _wasRefuelling = false;
+    _invalidatePlan();
   }
 
   void dispose() {
@@ -403,37 +498,14 @@ class Race {
   }
 
   void notifyPitLane(int lapNumber, double fuelLevel, bool isInPit) {
+    isInPitLane = isInPit;
+    if (isInPit) {
+      odometer.markPitStopInCurrentLap();
+    }
     _eventController.add(PitLaneEvent(lapNumber, fuelLevel, isInPit));
   }
 
-  double _timeToLapMs(int lapNumber) {
-    var totalTimeMs = 0.0;
-    var lapCount = 0;
-    for (final lap in laps) {
-      if (lap.complete && lap.lapNumber <= lapNumber) {
-        lapCount += 1;
-        totalTimeMs += lap.lapTimeMs;
-      }
-    }
-    if (lapCount < lapNumber) {
-      totalTimeMs += avgLapTimeMs() * (lapNumber - lapCount);
-    }
-    return totalTimeMs;
-  }
-
-  double suggestedRefuel(int lapNumber) {
-    final remainingLaps = raceLaps - lapNumber;
-    final fuelToEnd = remainingLaps * avgConsumptionPerLap;
-    return fuelToEnd / predictedStints.length;
-  }
-
   RaceLap? _lapForNumber(int lapNumber) {
-    if (lapNumber >= 0 &&
-        lapNumber < laps.length &&
-        laps[lapNumber].lapNumber == lapNumber) {
-      return laps[lapNumber];
-    }
-
     for (final lap in laps) {
       if (lap.lapNumber == lapNumber) {
         return lap;

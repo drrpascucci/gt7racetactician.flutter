@@ -119,7 +119,13 @@ void main() {
       expect(controller.raceState.value.completedLapCount, 1);
       expect(controller.raceState.value.lastCompletedLap?.lapTimeMs, 90000);
       expect(controller.raceState.value.averageLapTimeMs, 90000);
-      expect(controller.raceState.value.averageConsumptionPerLap, 20);
+      // These packets never move the car, so there is no distance to divide the
+      // fuel drop by and no strategy can be derived. Consumption and stint
+      // maths are covered against real captures in
+      // test/race_telemetry_replay_test.dart.
+      expect(controller.raceState.value.trackLength, 0);
+      expect(controller.raceState.value.averageConsumptionPerLap, 0);
+      expect(controller.raceState.value.nextPitLap, -1);
       expect(controller.raceState.value.currentLapNumber, 2);
       expect(controller.raceState.value.estimatedTotalTimeMs, 450000);
       expect(controller.raceState.value.distanceFromTargetMs, -150000);

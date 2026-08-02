@@ -1,1 +1,6 @@
 include: package:flutter_lints/flutter.yaml
+
+analyzer:
+  exclude:
+    # Generated build output; it contains stale copies of lib/ sources.
+    - build/**
