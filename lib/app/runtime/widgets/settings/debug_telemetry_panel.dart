@@ -108,7 +108,7 @@ class DebugTelemetryPanel extends StatelessWidget {
           const SizedBox(height: Gt7Spacing.md),
           DropdownButtonFormField<double>(
             key: ValueKey<double>(selectedSpeed),
-            value: selectedSpeed,
+            initialValue: selectedSpeed,
             dropdownColor: Colors.black,
             decoration: const InputDecoration(
               labelText: 'Replay speed',
