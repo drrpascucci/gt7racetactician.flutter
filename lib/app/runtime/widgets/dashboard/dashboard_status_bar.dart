@@ -27,9 +27,7 @@ class DashboardStatusBar extends StatelessWidget {
     };
 
     final packageInfo = UiConstants.packageInfo;
-    final versionText = packageInfo != null
-        ? 'Ver: ${packageInfo.version} Build ${packageInfo.buildNumber} '
-        : '';
+    final versionText = 'Ver: ${packageInfo.version} Build ${packageInfo.buildNumber} ';
 
     return Container(
       height: 30,

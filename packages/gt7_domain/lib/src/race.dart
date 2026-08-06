@@ -196,7 +196,7 @@ class Race {
     }
     //restart. reseet all
     if (lap.lapNumber == 1 && laps.length > 1) {
-      this.reset();
+      reset();
     }
 
     if (lap.fuelAtStart == -1) {

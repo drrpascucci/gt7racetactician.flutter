@@ -109,7 +109,7 @@ class RaceSettingsPanelState extends State<RaceSettingsPanel> {
           ),
           const SizedBox(height: Gt7Spacing.md),
           DropdownButtonFormField<RaceType>(
-            value: _raceType,
+            initialValue: _raceType,
             dropdownColor: Colors.black,
             decoration: const InputDecoration(
               labelText: 'Race type',
