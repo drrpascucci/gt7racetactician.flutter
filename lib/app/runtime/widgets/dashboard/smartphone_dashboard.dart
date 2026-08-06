@@ -36,10 +36,8 @@ class SmartphoneDashboard extends StatelessWidget {
       debugPrint("raceAvgLapTime : "
           "${race.averageLapTimeMs} targetTime $targetLapMs");
     }
-    final predictedStints = race.predictedStints;
-    final stopLap = race.predictedPitWindowEnd;
-    final remainingStops = (predictedStints.length - 1).clamp(0, 999);
-    final hasData = predictedStints.isNotEmpty;
+    final remainingStops = race.remainingStops;
+    final hasData = race.hasStrategyData;
 
     return Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -59,13 +57,10 @@ class SmartphoneDashboard extends StatelessWidget {
                   pitWindowStart: race.predictedPitWindowStart,
                   pitWindowEnd: race.predictedPitWindowEnd,
                   hasData: hasData,
-                  raceType: config.raceType,
-                  targetLaps: config.targetLaps,
-                  predictedStints: predictedStints,
-                  targetRaceTimeMs: config.targetRaceTime.inMilliseconds.toDouble(),
                   currentLap: race.currentLapNumber,
                   isInPitLane: race.isInPitLane,
                   suggestedFuel: race.suggestedFuel,
+                  finishesWithoutStopping: race.finishesWithoutStopping,
                 ),
               ),
               const SizedBox(height: 5),

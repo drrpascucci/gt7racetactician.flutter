@@ -1,7 +1,5 @@
 import 'dart:async';
-import 'dart:collection';
 import 'dart:io';
-import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
@@ -12,6 +10,7 @@ import 'package:ps_discovery/ps_discovery.dart';
 
 import '../config/app_config.dart';
 import '../config/app_config_service.dart';
+import '../telemetry/race_telemetry_processor.dart';
 import '../telemetry/raw_telemetry_logger.dart';
 import '../telemetry/replay_telemetry_gateway.dart';
 import 'app_runtime_models.dart';
@@ -118,6 +117,7 @@ class AppRuntimeController extends ChangeNotifier with WidgetsBindingObserver {
       configService.config.targetRaceTime.inMilliseconds.toDouble(),
       pitLaneTimeMs: configService.config.pitLaneTime.inMilliseconds.toDouble(),
     );
+    _processor = RaceTelemetryProcessor(race: _race);
   }
 
   final AppConfigService configService;
@@ -134,12 +134,12 @@ class AppRuntimeController extends ChangeNotifier with WidgetsBindingObserver {
   final ValueNotifier<RaceViewState> raceState;
 
   late final Race _race;
+  late final RaceTelemetryProcessor _processor;
   Stream<RaceEvent> get raceEvents => _race.events;
 
   RuntimeConnectionState _connectionState = RuntimeConnectionState.idle();
   RuntimeConnectionState get connectionState => _connectionState;
 
-  final SplayTreeMap<int, RaceLap> _lapHistory = SplayTreeMap<int, RaceLap>();
   StreamSubscription<Gt7TelemetryPacket>? _packetSubscription;
   StreamSubscription<Uint8List>? _rawPacketSubscription;
   Timer? _slowStateTimer;
@@ -151,13 +151,7 @@ class AppRuntimeController extends ChangeNotifier with WidgetsBindingObserver {
   Gt7WheelValues _maximumTireTemperatures = _zeroWheelValues;
   InternetAddress? _playstationAddress;
   int _packetsReceived = 0;
-  int? _currentLapNumber;
-  int? _currentLapStartTimeOfDayMs;
-  int? _lastPacketId;
-  Gt7Vector3? _lastPosition;
   DateTime? _sessionStartTime;
-  double _totalDistanceMeters = 0;
-  double _lapDistanceMeters = 0;
   int _connectionGeneration = 0;
   bool _telemetryRequested = false;
   bool _usingManualAddress = false;
@@ -171,13 +165,10 @@ class AppRuntimeController extends ChangeNotifier with WidgetsBindingObserver {
   String? _lastReplayLogFilePath;
   String? _logsDirectoryPath;
   int _currentGear = 1;
-  final List<double> _recentSpeeds = [];
-  final List<double> _recentFuels = [];
-  bool _isInPitLane = false;
 
   bool get hasSelectedPlaystation => _replayMode || _playstationAddress != null;
   bool get isReplayMode => _replayMode;
-  bool get isInPitLane => _isInPitLane;
+  bool get isInPitLane => _processor.isInPitLane;
   String? get activeLogFilePath => _activeLogFilePath;
   String? get lastReplayLogFilePath => _lastReplayLogFilePath;
   double get activeReplaySpeedMultiplier => _replayMode
@@ -247,18 +238,10 @@ class AppRuntimeController extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   Future<void> resetSession() async {
-    _lapHistory.clear();
-    _currentLapNumber = null;
-    _currentLapStartTimeOfDayMs = null;
-    _totalDistanceMeters = 0;
-    _lapDistanceMeters = 0;
-    _lastPacketId = null;
-    _lastPosition = null;
+    _processor.reset();
     _sessionStartTime = null;
     _minimumTireTemperatures = _zeroWheelValues;
     _maximumTireTemperatures = _zeroWheelValues;
-    _recentSpeeds.clear();
-    _isInPitLane = false;
     _emitTelemetryStateImmediately();
     _emitRaceState();
   }
@@ -329,10 +312,8 @@ class AppRuntimeController extends ChangeNotifier with WidgetsBindingObserver {
       );
     }
 
-    _updateDistance(packet);
     _updateRaceModel(packet);
-    _updatePitLaneStatus(packet);
-    _syncLapHistory(packet);
+    _processor.handlePacket(packet);
     _syncTireTemperatureExtremes(packet.tireTemperatures);
     _currentGear = packet.currentGear;
 
@@ -378,26 +359,6 @@ class AppRuntimeController extends ChangeNotifier with WidgetsBindingObserver {
     _emitTelemetryStateImmediately(errorMessage: '$error');
   }
 
-  void _updateDistance(Gt7TelemetryPacket packet) {
-    if (_lastPacketId != null && _lastPosition != null) {
-      final dx = packet.position.x - _lastPosition!.x;
-      final dy = packet.position.y - _lastPosition!.y;
-      final dz = packet.position.z - _lastPosition!.z;
-      final delta = sqrt(dx * dx + dy * dy + dz * dz);
-
-      final ticks = packet.packetId - _lastPacketId!;
-      // Safeguard against large jumps (e.g. car reset/teleport).
-      // At 400km/h, distance per tick is ~1.85m. 5m/tick allows for up to 1080km/h
-      // and correctly handles distance during packet loss by scaling with [ticks].
-      if (ticks > 0 && delta < ticks * 5.0) {
-        _totalDistanceMeters += delta;
-        _lapDistanceMeters += delta;
-      }
-    }
-    _lastPacketId = packet.packetId;
-    _lastPosition = packet.position;
-  }
-
   void _updateRaceModel(Gt7TelemetryPacket packet) {
     final config = configService.config;
     _race.raceType = config.raceType;
@@ -405,119 +366,8 @@ class AppRuntimeController extends ChangeNotifier with WidgetsBindingObserver {
     _race.raceTimeMs = config.targetRaceTime.inMilliseconds.toDouble();
     _race.pitLaneTimeMs = config.pitLaneTime.inMilliseconds.toDouble();
     _race.trackName = config.trackName;
-    _race.tankCapacity = packet.fuelCapacity > 0 ? packet.fuelCapacity : 100;
-    _race.currentFuelLevel = packet.fuelLevel;
-  }
-
-  void _updatePitLaneStatus(Gt7TelemetryPacket packet) {
-    _recentSpeeds.add(packet.speedMps);
-    _recentFuels.add(packet.fuelLevel);
-
-    final precPitLaneStatus = _isInPitLane;
-    if (_recentSpeeds.length > 5) {
-      _recentSpeeds.removeAt(0);
-    }
-
-    if (_recentFuels.length > 5) {
-      _recentFuels.removeAt(0);
-    }
-    final gear = packet.currentGear;
-    bool sameFuel = false;
-    if (_recentFuels.length == 5) {
-      final firstFuel = _recentFuels.first;
-      sameFuel = _recentFuels.every((f) => f == firstFuel);
-    }
-
-    bool sameSpeed = false;
-    if (_recentSpeeds.length == 5) {
-      final firstSpeed = _recentSpeeds.first;
-      //speed is 0(50) Km/h
-      // speed [49,51] Kmh (13,89ms) 1Km/h = 0,28 m/s
-      sameSpeed = _recentSpeeds.every((s) => (s - firstSpeed).abs() <= 0.288889);
-
-    }
-
-    if (sameSpeed && sameFuel && gear == 1) {
-      if (!_isInPitLane) {
-        _isInPitLane = true;
-        _race.notifyPitLane(packet.currentLap, packet.fuelLevel,true);
-      }
-    } else {
-      if (precPitLaneStatus) {
-        _race.notifyPitLane(packet.currentLap, packet.fuelLevel, false);
-      }
-      _isInPitLane = false;
-    }
-
-  }
-
-  void _syncLapHistory(Gt7TelemetryPacket packet) {
-    final lapNumber = packet.currentLap < 1 ? 1 : packet.currentLap;
-
-    if (_lapHistory.isEmpty) {
-      final lap0 = RaceLap(
-        lapNumber: 0,
-        fuel: packet.fuelCapacity > 0 ? packet.fuelCapacity : packet.fuelLevel,
-        position: packet.racePosition,
-        complete: true,
-      );
-      _lapHistory[0] = lap0;
-      _race.addOrUpdateLap(lap0);
-      _currentLapStartTimeOfDayMs = packet.timeOfDayMs;
-    }
-
-    if (_currentLapNumber != null && lapNumber < _currentLapNumber!) {
-      _lapHistory.clear();
-      _race.reset();
-      _currentLapNumber = null;
-      _totalDistanceMeters = 0;
-      _lapDistanceMeters = 0;
-      _recentSpeeds.clear();
-      _isInPitLane = false;
-      final lap0 = RaceLap(
-        lapNumber: 0,
-        fuel: packet.fuelCapacity > 0 ? packet.fuelCapacity : packet.fuelLevel,
-        position: packet.racePosition,
-        complete: true,
-      );
-      _lapHistory[0] = lap0;
-      _race.addOrUpdateLap(lap0);
-      _currentLapStartTimeOfDayMs = packet.timeOfDayMs;
-    }
-
-    if (_currentLapNumber != null && lapNumber > _currentLapNumber!) {
-      final completedLapNumber = lapNumber - 1;
-      final completedLap = RaceLap(
-        lapNumber: completedLapNumber,
-        fuel: packet.fuelLevel,
-        lapTimeMs: packet.lastLapTimeMs.toDouble(),
-        position: packet.racePosition,
-        distanceMeters: _lapDistanceMeters,
-        complete: true,
-      );
-      _lapHistory[completedLapNumber] = completedLap;
-      _race.addOrUpdateLap(completedLap);
-      _lapDistanceMeters = 0;
-      _currentLapStartTimeOfDayMs = packet.timeOfDayMs;
-    }
-
-    _currentLapNumber = lapNumber;
-    final currentLap = _lapHistory.putIfAbsent(
-      lapNumber,
-      () => RaceLap(lapNumber: lapNumber),
-    );
-
-    final runningTime = _currentLapStartTimeOfDayMs != null
-        ? max(0, packet.timeOfDayMs - _currentLapStartTimeOfDayMs!).toDouble()
-        : 0.0;
-
-    currentLap
-      ..fuel = packet.fuelLevel
-      ..lapTimeMs = !currentLap.complete ? runningTime : currentLap.lapTimeMs
-      ..position = packet.racePosition
-      ..distanceMeters = _lapDistanceMeters
-      ..complete = false;
-    _race.addOrUpdateLap(currentLap);
+    // tankCapacity and currentFuelLevel are owned by RaceTelemetryProcessor and
+    // Race.recordFuel, so the consumption window sees every reading once.
   }
 
   Future<void> discoverPlaystation() async {
@@ -1072,7 +922,7 @@ class AppRuntimeController extends ChangeNotifier with WidgetsBindingObserver {
       playstationAddress: _playstationAddress,
       usingManualAddress: _usingManualAddress,
       packetsReceived: _packetsReceived,
-      totalDistanceMeters: _totalDistanceMeters,
+      totalDistanceMeters: _processor.totalDistanceMeters,
       minimumTireTemperatures: _minimumTireTemperatures,
       maximumTireTemperatures: _maximumTireTemperatures,
       lastPacketAt: _latestPacketAt,
@@ -1128,7 +978,6 @@ class AppRuntimeController extends ChangeNotifier with WidgetsBindingObserver {
     raceState.value = RaceViewState.fromRace(
       config: configService.config,
       race: _buildRaceSnapshot(),
-      totalDistanceMeters: _totalDistanceMeters,
       elapsedTime: elapsed,
     );
   }

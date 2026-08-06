@@ -1,0 +1,178 @@
+/// Tracks fuel burn per metre instead of per lap.
+///
+/// Measuring against the odometer removes the assumption that a pit stop always
+/// happens in the last metres of a lap: real stops often land just after the
+/// start/finish line, which made a per-lap average attribute a full lap of
+/// consumption to a few metres of travel.
+///
+/// Only the most recent [windowLaps] laps feed the average so that changing
+/// conditions — a drying line, rain arriving — are reflected quickly.
+class FuelConsumptionModel {
+  FuelConsumptionModel({this.windowLaps = defaultWindowLaps})
+    : assert(windowLaps > 0, 'windowLaps must be positive');
+
+  static const int defaultWindowLaps = 5;
+
+  /// A fuel reading must rise by more than this to count as refuelling rather
+  /// than sensor noise. Observed refuelling adds ~0.17 l per packet.
+  static const double _refuelEpsilon = 0.005;
+
+  /// Below this the measured segment is too short for a stable rate.
+  static const double _minimumSegmentMeters = 150;
+
+  final int windowLaps;
+
+  final List<_FuelAnchor> _anchors = <_FuelAnchor>[];
+  double _currentFuel = 0;
+  double _currentMeters = 0;
+  double _lastKnownFuelPerMeter = 0;
+  bool _hasReading = false;
+  bool _refuellingNow = false;
+
+  /// True while the fuel level is actively rising.
+  bool get isRefuelling => _refuellingNow;
+
+  double get currentFuel => _currentFuel;
+
+  /// Litres consumed per metre, averaged over the active window.
+  ///
+  /// Falls back to the last stable value while the current segment is too short
+  /// to measure (right after a refuel, or while stationary in the pits).
+  double get fuelPerMeter {
+    final anchor = _windowAnchor();
+    if (anchor == null) {
+      return _lastKnownFuelPerMeter;
+    }
+
+    final meters = _currentMeters - anchor.meters;
+    final used = anchor.fuel - _currentFuel;
+    if (meters < _minimumSegmentMeters || used <= 0) {
+      return _lastKnownFuelPerMeter;
+    }
+
+    return used / meters;
+  }
+
+  /// Litres consumed over one lap of [trackLength], for display purposes.
+  double fuelPerLap(double trackLength) {
+    if (trackLength <= 0) {
+      return 0;
+    }
+    return fuelPerMeter * trackLength;
+  }
+
+  /// Metres the car can still cover with the fuel on board.
+  double get rangeMeters {
+    final rate = fuelPerMeter;
+    if (rate <= 0) {
+      return 0;
+    }
+    return _currentFuel / rate;
+  }
+
+  /// Metres coverable starting from a full tank.
+  double rangeMetersForFuel(double fuel) {
+    final rate = fuelPerMeter;
+    if (rate <= 0 || fuel <= 0) {
+      return 0;
+    }
+    return fuel / rate;
+  }
+
+  /// Feeds a live telemetry reading.
+  ///
+  /// Returns true when this sample marks the start of refuelling, which the
+  /// caller uses to flag the pit stop.
+  bool update({required double odometerMeters, required double fuel}) {
+    if (!fuel.isFinite || !odometerMeters.isFinite) {
+      return false;
+    }
+
+    if (!_hasReading) {
+      _hasReading = true;
+      _currentFuel = fuel;
+      _currentMeters = odometerMeters;
+      _anchors.add(_FuelAnchor(lapNumber: -1, meters: odometerMeters, fuel: fuel));
+      return false;
+    }
+
+    final rising = fuel > _currentFuel + _refuelEpsilon;
+    final startedRefuelling = rising && !_refuellingNow;
+
+    if (rising) {
+      // Preserve the rate measured before the stop; the tank is being filled,
+      // so every historical anchor is now meaningless.
+      _lastKnownFuelPerMeter = fuelPerMeter;
+      _anchors
+        ..clear()
+        ..add(_FuelAnchor(lapNumber: -1, meters: odometerMeters, fuel: fuel));
+    }
+
+    _refuellingNow = rising;
+    _currentFuel = fuel;
+    _currentMeters = odometerMeters;
+
+    final live = fuelPerMeter;
+    if (live > 0) {
+      _lastKnownFuelPerMeter = live;
+    }
+
+    return startedRefuelling;
+  }
+
+  /// Records the fuel state at the start of a lap so the moving window has a
+  /// per-lap granularity to slide over.
+  void onLapStarted({
+    required int lapNumber,
+    required double odometerMeters,
+    required double fuel,
+  }) {
+    _anchors.add(
+      _FuelAnchor(lapNumber: lapNumber, meters: odometerMeters, fuel: fuel),
+    );
+    // The oldest anchor is the window's left edge, so holding [windowLaps] of
+    // them spans exactly that many laps up to the live reading.
+    while (_anchors.length > windowLaps) {
+      _anchors.removeAt(0);
+    }
+  }
+
+  /// Oldest anchor still inside the window, or null when nothing is usable.
+  _FuelAnchor? _windowAnchor() {
+    if (_anchors.isEmpty || !_hasReading) {
+      return null;
+    }
+    return _anchors.first;
+  }
+
+  void reset() {
+    _anchors.clear();
+    _currentFuel = 0;
+    _currentMeters = 0;
+    _lastKnownFuelPerMeter = 0;
+    _hasReading = false;
+    _refuellingNow = false;
+  }
+
+  @override
+  String toString() {
+    return 'FuelConsumptionModel('
+        'fuel=${_currentFuel.toStringAsFixed(2)}l,'
+        'perMeter=${fuelPerMeter.toStringAsFixed(6)},'
+        'range=${rangeMeters.toStringAsFixed(0)}m,'
+        'anchors=${_anchors.length}'
+        ')';
+  }
+}
+
+class _FuelAnchor {
+  const _FuelAnchor({
+    required this.lapNumber,
+    required this.meters,
+    required this.fuel,
+  });
+
+  final int lapNumber;
+  final double meters;
+  final double fuel;
+}

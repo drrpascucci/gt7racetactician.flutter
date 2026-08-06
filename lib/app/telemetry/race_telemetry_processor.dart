@@ -1,0 +1,270 @@
+import 'dart:math';
+
+import 'package:gt7_domain/gt7_domain.dart';
+import 'package:gt7_telemetry/gt7_telemetry.dart';
+
+/// Turns raw telemetry packets into race-domain updates.
+///
+/// This lives outside [Race] because it needs packet-level fields (speed, gear,
+/// world position) that the domain has no business knowing, and outside the
+/// runtime controller because it must be testable by replaying a `.gt7log`
+/// without a Flutter binding.
+class RaceTelemetryProcessor {
+  RaceTelemetryProcessor({
+    required this.race,
+    this.pitDetection = const PitDetectionSettings(),
+  });
+
+  final Race race;
+  final PitDetectionSettings pitDetection;
+
+  int? _lastPacketId;
+  Gt7Vector3? _lastPosition;
+  int? _currentLapNumber;
+  int? _lapStartPacketId;
+
+  double? _speedHoldReference;
+  int _speedHoldPackets = 0;
+  int _stationaryPackets = 0;
+  int _clearPackets = 0;
+  bool _isInPitLane = false;
+
+  bool get isInPitLane => _isInPitLane;
+
+  /// Metres covered in the session, owned by the domain odometer.
+  double get totalDistanceMeters => race.odometer.totalMeters;
+
+  void handlePacket(Gt7TelemetryPacket packet) {
+    _detectSessionRestart(packet);
+    // Tank size is pure telemetry, so it belongs here rather than in config.
+    if (packet.fuelCapacity > 0) {
+      race.tankCapacity = packet.fuelCapacity;
+    }
+    _accumulateDistance(packet);
+    _syncLap(packet);
+    // Fuel must be recorded after the lap sync so a refuel is attributed to the
+    // lap actually being run — stops routinely happen just past the line.
+    race.recordFuel(packet.fuelLevel);
+    _updatePitLaneStatus(packet);
+
+    _lastPacketId = packet.packetId;
+    _lastPosition = packet.position;
+  }
+
+  void _detectSessionRestart(Gt7TelemetryPacket packet) {
+    final current = _currentLapNumber;
+    if (current != null && packet.currentLap < current) {
+      reset();
+    }
+  }
+
+  /// Adds the displacement between two packets.
+  ///
+  /// Position deltas are used rather than speed × time because they survive
+  /// packet loss; the tick budget guards against teleports on car reset.
+  void _accumulateDistance(Gt7TelemetryPacket packet) {
+    final lastPosition = _lastPosition;
+    final lastPacketId = _lastPacketId;
+    if (lastPosition == null || lastPacketId == null) {
+      return;
+    }
+
+    final dx = packet.position.x - lastPosition.x;
+    final dy = packet.position.y - lastPosition.y;
+    final dz = packet.position.z - lastPosition.z;
+    final delta = sqrt(dx * dx + dy * dy + dz * dz);
+    final ticks = packet.packetId - lastPacketId;
+
+    // ~1.85 m/tick at 400 km/h; 5 m/tick tolerates packet loss without
+    // swallowing a teleport.
+    if (ticks > 0 && delta < ticks * 5.0) {
+      race.recordDistance(delta);
+    }
+  }
+
+  void _syncLap(Gt7TelemetryPacket packet) {
+    final lapNumber = packet.currentLap;
+    if (lapNumber < 1) {
+      // Still on the formation lap or grid: nothing to record yet.
+      return;
+    }
+
+    final previousLapNumber = _currentLapNumber;
+
+    if (previousLapNumber != null && lapNumber > previousLapNumber) {
+      race.addOrUpdateLap(
+        RaceLap(
+          lapNumber: previousLapNumber,
+          fuel: packet.fuelLevel,
+          lapTimeMs: packet.lastLapTimeMs.toDouble(),
+          position: packet.racePosition,
+          distanceMeters: race.odometer.lapMeters,
+          complete: true,
+        ),
+      );
+      _lapStartPacketId = packet.packetId;
+    }
+
+    if (previousLapNumber != lapNumber) {
+      _currentLapNumber = lapNumber;
+      _lapStartPacketId ??= packet.packetId;
+    }
+
+    race.addOrUpdateLap(
+      RaceLap(
+        lapNumber: lapNumber,
+        fuel: packet.fuelLevel,
+        lapTimeMs: _runningLapTimeMs(packet),
+        position: packet.racePosition,
+        distanceMeters: race.odometer.lapMeters,
+      ),
+    );
+  }
+
+  /// Elapsed time in the current lap.
+  ///
+  /// Derived from the packet counter (a fixed 60 Hz physics tick) rather than
+  /// `timeOfDayMs`, which follows the accelerated in-game clock.
+  double _runningLapTimeMs(Gt7TelemetryPacket packet) {
+    final startPacketId = _lapStartPacketId;
+    if (startPacketId == null) {
+      return 0;
+    }
+    final ticks = packet.packetId - startPacketId;
+    if (ticks <= 0) {
+      return 0;
+    }
+    return ticks * 1000 / 60;
+  }
+
+  /// Infers pit-lane presence, which GT7 never reports directly.
+  ///
+  /// Three independent signals, in order of confidence:
+  ///  * fuel rising — only ever happens while refuelling;
+  ///  * the car standing still after the race has started;
+  ///  * a long hold at a low, unvarying speed — the pit limiter.
+  ///
+  /// A rolling start also holds a constant speed under game control, so the
+  /// limiter signal is suppressed until the car is clear of the opening metres
+  /// of lap 1.
+  void _updatePitLaneStatus(Gt7TelemetryPacket packet) {
+    final speedKph = packet.speedKph;
+    final wasInPitLane = _isInPitLane;
+
+    if (speedKph < pitDetection.stationarySpeedKph) {
+      _stationaryPackets++;
+    } else {
+      _stationaryPackets = 0;
+    }
+
+    final reference = _speedHoldReference;
+    if (reference != null &&
+        (speedKph - reference).abs() <= pitDetection.speedHoldToleranceKph) {
+      _speedHoldPackets++;
+    } else {
+      _speedHoldReference = speedKph;
+      _speedHoldPackets = 1;
+    }
+
+    final detected = _detectPitLane(packet, speedKph);
+
+    if (detected) {
+      _clearPackets = 0;
+      if (!wasInPitLane) {
+        _isInPitLane = true;
+        race.notifyPitLane(packet.currentLap, packet.fuelLevel, true);
+      }
+      return;
+    }
+
+    if (!wasInPitLane) {
+      return;
+    }
+
+    // Hysteresis: a single ambiguous packet must not toggle the state.
+    _clearPackets++;
+    if (_clearPackets >= pitDetection.exitPackets) {
+      _isInPitLane = false;
+      _clearPackets = 0;
+      race.notifyPitLane(packet.currentLap, packet.fuelLevel, false);
+    }
+  }
+
+  bool _detectPitLane(Gt7TelemetryPacket packet, double speedKph) {
+    if (packet.currentLap < 1) {
+      return false;
+    }
+
+    if (race.fuelModel.isRefuelling) {
+      return true;
+    }
+
+    // Grid start and rolling start both put the car under game control on the
+    // opening lap; neither is a pit stop.
+    final inRaceStart =
+        packet.currentLap <= 1 &&
+        race.odometer.lapMeters < pitDetection.raceStartMeters;
+    if (inRaceStart) {
+      return false;
+    }
+
+    if (_stationaryPackets >= pitDetection.stationaryPackets) {
+      return true;
+    }
+
+    final isLimiterSpeed =
+        speedKph >= pitDetection.limiterMinKph &&
+        speedKph <= pitDetection.limiterMaxKph;
+    return isLimiterSpeed && _speedHoldPackets >= pitDetection.speedHoldPackets;
+  }
+
+  void reset() {
+    race.reset();
+    _lastPacketId = null;
+    _lastPosition = null;
+    _currentLapNumber = null;
+    _lapStartPacketId = null;
+    _speedHoldReference = null;
+    _speedHoldPackets = 0;
+    _stationaryPackets = 0;
+    _clearPackets = 0;
+    _isInPitLane = false;
+  }
+}
+
+/// Thresholds for inferring pit-lane presence, expressed in 60 Hz packets.
+class PitDetectionSettings {
+  const PitDetectionSettings({
+    this.stationarySpeedKph = 1.0,
+    this.stationaryPackets = 90,
+    this.speedHoldToleranceKph = 1.0,
+    this.speedHoldPackets = 120,
+    this.limiterMinKph = 20.0,
+    this.limiterMaxKph = 90.0,
+    this.exitPackets = 30,
+    this.raceStartMeters = 500,
+  });
+
+  /// Below this the car counts as standing still.
+  final double stationarySpeedKph;
+
+  /// Consecutive stationary packets before calling it a stop (~1.5 s).
+  final int stationaryPackets;
+
+  /// Speed band within which consecutive readings count as "held".
+  final double speedHoldToleranceKph;
+
+  /// Consecutive held-speed packets before calling it a pit limiter (~2 s).
+  final int speedHoldPackets;
+
+  /// Speed range the pit limiter is expected to hold.
+  final double limiterMinKph;
+  final double limiterMaxKph;
+
+  /// Consecutive clear packets before leaving the pit state (~0.5 s).
+  final int exitPackets;
+
+  /// Metres of lap 1 during which the limiter signal is ignored, covering grid
+  /// and rolling starts.
+  final double raceStartMeters;
+}

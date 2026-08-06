@@ -221,42 +221,25 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                               widget.race.predictedPitWindowStart,
                                             pitWindowEnd:
                                                 widget.race.predictedPitWindowEnd,
-                                            hasData: widget
-                                                .race
-                                                .predictedStints
-                                                .isNotEmpty,
-                                            raceType: widget.config.raceType,
-                                            targetLaps:
-                                                widget.config.targetLaps,
-                                            predictedStints:
-                                                widget.race.predictedStints,
-                                            targetRaceTimeMs: widget
-                                                .config
-                                                .targetRaceTime
-                                                .inMilliseconds
-                                                .toDouble(),
+                                            hasData:
+                                                widget.race.hasStrategyData,
                                             currentLap:
                                                 widget.race.currentLapNumber,
                                             isInPitLane:
                                                 widget.race.isInPitLane,
                                             suggestedFuel:
                                                 widget.race.suggestedFuel,
+                                            finishesWithoutStopping: widget
+                                                .race
+                                                .finishesWithoutStopping,
                                           ),
                                         ),
                                         const SizedBox(width: 5),
                                         Expanded(
                                           child: RemainingStopsBox(
-                                            stops:
-                                                (widget
-                                                            .race
-                                                            .predictedStints
-                                                            .length -
-                                                        1)
-                                                    .clamp(0, 999),
-                                            hasData: widget
-                                                .race
-                                                .predictedStints
-                                                .isNotEmpty,
+                                            stops: widget.race.remainingStops,
+                                            hasData:
+                                                widget.race.hasStrategyData,
                                           ),
                                         ),
                                         const SizedBox(width: 5),

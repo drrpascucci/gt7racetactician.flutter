@@ -35,3 +35,15 @@ class PitLaneEvent extends RaceEvent {
   final bool isInPit;
   PitLaneEvent(this.lapNumber, this.fuelLevel,this.isInPit);
 }
+
+/// Raised the moment the fuel level starts rising, the only unambiguous
+/// refuelling signal in GT7 telemetry.
+class RefuelStartedEvent extends RaceEvent {
+  final int lapNumber;
+  final double fuelLevel;
+
+  /// Session odometer reading when refuelling began.
+  final double odometerMeters;
+
+  RefuelStartedEvent(this.lapNumber, this.fuelLevel, this.odometerMeters);
+}
