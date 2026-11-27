@@ -54,6 +54,13 @@ class Race {
   FuelConsumptionModel get fuelModel => _fuel;
 
   int lastRefuelLap = 0;
+
+  /// Game lap numbers during which the car was in the pit lane. A stop that
+  /// crosses the line marks both laps.
+  final Set<int> pitLaps = <int>{};
+
+  /// Race clock when the car entered the pit lane.
+  double _pitEntryClockMs = 0;
   int _lastEventLap = -1;
   int _lastEventPosition = -1;
   double _lastEventFuel = -1;
@@ -276,6 +283,10 @@ class Race {
       tankCapacity: tankCapacity,
       fuelPerMeter: fuelPerMeter,
       avgLapTimeMs: avgLapTimeMs(),
+      pitStopTimeMs: pitStopTimeMs,
+      stopUnderWayMs: isInPitLane
+          ? max(0.0, raceClockMs - _pitEntryClockMs)
+          : 0,
       latestFirstStopLap: latestFirstStopLap,
       boxNow: isInPitLane,
     );
@@ -349,6 +360,9 @@ class Race {
     // Crossing the line moves the lap the driver is told to pit on, so the
     // plan must be rebuilt now rather than at the next distance threshold.
     _invalidatePlan();
+    if (isInPitLane && lap.lapNumber > 0) {
+      pitLaps.add(lap.lapNumber);
+    }
     odometer.startLap(lap.lapNumber);
     _fuel.onLapStarted(
       lapNumber: lap.lapNumber,
@@ -410,6 +424,37 @@ class Race {
     return total;
   }
 
+  /// Time a pit stop costs against a clean lap.
+  ///
+  /// Measured on the last stop once the car is back racing: the laps it
+  /// touched, minus as many clean laps. Before that, the configured
+  /// [pitLaneTimeMs].
+  double get pitStopTimeMs {
+    final avg = avgLapTimeMs();
+    final completed = _completedRacingLaps;
+    final stopLaps = completed
+        .where((lap) => pitLaps.contains(lap.lapNumber))
+        .toList();
+    if (avg <= 0 || stopLaps.isEmpty) {
+      return pitLaneTimeMs;
+    }
+    final group = <RaceLap>[stopLaps.last];
+    for (var i = stopLaps.length - 2; i >= 0; i--) {
+      if (stopLaps[i].lapNumber != group.last.lapNumber - 1) {
+        break;
+      }
+      group.add(stopLaps[i]);
+    }
+    // The stop must be over: the lap after it is under way and clean.
+    final after = _lapForNumber(stopLaps.last.lapNumber + 1);
+    if (after == null || pitLaps.contains(after.lapNumber)) {
+      return pitLaneTimeMs;
+    }
+    final spent = group.fold<double>(0, (sum, lap) => sum + lap.lapTimeMs);
+    final loss = spent - avg * group.length;
+    return loss > 0 ? loss : pitLaneTimeMs;
+  }
+
   /// Total time of completed laps.
   ///
   /// When [upToLapNumber] is set, only laps up to that number count. When
@@ -431,8 +476,17 @@ class Race {
   ///
   /// Defaults to [lapTimeWindowLaps] so a drying or wetting track shifts the
   /// estimate quickly; pass `windowLaps: 0` for a whole-race average.
+  ///
+  /// Laps with a pit stop are left out while clean laps exist: their time is
+  /// the pit loss, charged separately, and would make the car look slower.
   double avgLapTimeMs({int upToLapNumber = -1, int? windowLaps}) {
     var candidates = _completedRacingLaps;
+    final clean = candidates
+        .where((lap) => !pitLaps.contains(lap.lapNumber))
+        .toList();
+    if (clean.isNotEmpty) {
+      candidates = clean;
+    }
     if (upToLapNumber >= 0) {
       candidates = candidates
           .where((lap) => lap.lapNumber <= upToLapNumber)
@@ -525,6 +579,7 @@ class Race {
     odometer.reset();
     _fuel = FuelConsumptionModel(windowLaps: _consumptionWindowLaps);
     lastRefuelLap = 0;
+    pitLaps.clear();
     _lastEventLap = -1;
     _lastEventPosition = -1;
     _lastEventFuel = -1;
@@ -547,9 +602,15 @@ class Race {
       // The planned stops change shape: in the lane the stop is happening now.
       _invalidatePlan();
     }
+    if (isInPit && !isInPitLane) {
+      _pitEntryClockMs = raceClockMs;
+    }
     isInPitLane = isInPit;
     if (isInPit) {
       odometer.markPitStopInCurrentLap();
+      if (lapNumber > 0) {
+        pitLaps.add(lapNumber);
+      }
     }
     _eventController.add(PitLaneEvent(lapNumber, fuelLevel, isInPit));
   }

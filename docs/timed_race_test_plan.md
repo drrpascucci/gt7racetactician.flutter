@@ -123,10 +123,17 @@ valore segnaposto.
   - Il planner e `TIME REMAINING` usano questo orologio, non più quello del telefono.
   - Il traguardo stimato cade sempre su una linea.
   - Test: D1, D2, D3, D8, D11 in `packages/gt7_domain/test/timed_race_test.dart`, e R1, R2, R3 in `test/timed_race_replay_test.dart`.
-- **Trovato sul replay** (Le Mans 2 come gara di 20'):
-  - Il tempo scade durante il giro 5, che contiene la sosta.
-  - L'app stima il giro 6 fino al giro 5, perché non conta il tempo perso ai box.
-  - Il test stretto ("giusto dal giro 3") è già scritto ma saltato: va attivato con lo step 3.
+- **Step 2 e 3 fatti:**
+  - Il giro medio esclude i giri con sosta (`Race.pitLaps`). Una sosta che attraversa il traguardo marca entrambi i giri.
+  - Ogni sosta futura toglie tempo alla gara (`StintPlanner(pitStopTimeMs:)`). Il planner prende il numero minimo di soste che copre la distanza rimasta, una volta tolto il loro tempo.
+  - Della sosta in corso conta solo la parte che resta (`stopUnderWayMs`).
+  - Il tempo di una sosta è misurato sull'ultima sosta fatta (giri con sosta meno altrettanti giri puliti). Prima della prima sosta si usa il `pitLaneTime` impostato.
+  - Test: D5, D6, D7, misura della perdita in `timed_race_test.dart`.
+- **Replay** (`test/timed_race_replay_test.dart`, `pitLaneTime` 90 s):
+  - **Le Mans 1 come gara di 25':** bandiera a fine giro 7, stima giusta dal giro 2.
+  - **Le Mans 2 come gara di 20':** bandiera a fine giro 5, quello della sosta, stima giusta dal giro 2.
+  - **Le Mans 1 come gara di 24':** il tempo scade 10 s prima del traguardo del giro 7 e la stima oscilla fra 6 e 7. Il test è saltato fino allo step 4.
+- **Attenzione al `pitLaneTime`:** il default di 30 s è troppo basso per Le Mans, dove una sosta con rifornimento costa circa 90 s. Finché non c'è una sosta misurata, la stima vale quanto il valore impostato.
 
 ## Limiti noti
 

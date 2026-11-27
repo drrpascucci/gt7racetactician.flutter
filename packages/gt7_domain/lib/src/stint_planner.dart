@@ -176,6 +176,8 @@ class StintPlanner {
     required double tankCapacity,
     required double fuelPerMeter,
     required double avgLapTimeMs,
+    double pitStopTimeMs = 0,
+    double stopUnderWayMs = 0,
     int? latestFirstStopLap,
     bool boxNow = false,
   }) {
@@ -183,16 +185,46 @@ class StintPlanner {
       return const StintPlan.empty();
     }
 
-    final remainingMeters = _remainingMeters(
+    double remainingFor(double pitTimeMs) => _remainingMeters(
       raceType: raceType,
       raceLaps: raceLaps,
-      raceTimeMs: raceTimeMs,
+      raceTimeMs: raceTimeMs - pitTimeMs,
       elapsedTimeMs: elapsedTimeMs,
       completedLaps: completedLaps,
       trackLength: trackLength,
       lapMeters: lapMeters,
       avgLapTimeMs: avgLapTimeMs,
     );
+
+    var remainingMeters = remainingFor(0);
+    if (raceType == RaceType.timeRace &&
+        pitStopTimeMs > 0 &&
+        fuelPerMeter > 0 &&
+        tankCapacity > 0) {
+      // In a time race every stop shortens the distance, and a shorter race
+      // may need fewer stops. Take the fewest stops that still cover the
+      // distance left once their own time is paid. Of a stop already under
+      // way (in the lane) only the part still ahead is charged: the clock is
+      // paying for the rest.
+      final rangeMeters = currentFuel / fuelPerMeter;
+      final metersPerTank = tankCapacity / fuelPerMeter;
+      for (var stops = 0; stops <= 20; stops++) {
+        final charged = boxNow && stops > 0
+            ? (stops - 1) * pitStopTimeMs +
+                  max(0.0, pitStopTimeMs - stopUnderWayMs)
+            : stops * pitStopTimeMs;
+        final meters = remainingFor(charged);
+        final needed = boxNow
+            ? (meters / metersPerTank).ceil()
+            : meters <= rangeMeters
+            ? 0
+            : ((meters - rangeMeters) / metersPerTank).ceil();
+        remainingMeters = meters;
+        if (needed <= stops) {
+          break;
+        }
+      }
+    }
 
     // Absolute odometer position measured from the start line of lap 1, so a
     // boundary can be turned into a lap number by a single division.

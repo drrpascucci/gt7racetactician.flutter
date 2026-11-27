@@ -6,38 +6,89 @@ import 'package:gt7_domain/gt7_domain.dart';
 import 'package:gt7_race_tactitian/app/telemetry/race_telemetry_processor.dart';
 import 'package:gt7_telemetry/gt7_telemetry.dart';
 
-/// Replays the second Le Mans race as if it were a 20 minute time race. The
-/// telemetry is real, only the end of the race is virtual: the reference flag
-/// is the first line the car crossed after 20 minutes from the lap 1 line.
+/// Replays the Le Mans lap races as if they were time races. The telemetry is
+/// real, only the end of the race is virtual: the reference flag is the first
+/// line the car crossed after the time limit, counted from the lap 1 line.
 ///
-/// Cases R1–R3 and R6 of `docs/timed_race_test_plan.md`. The capture lives in
-/// the gitignored `recordings/` folder, so the test is skipped without it.
-const _capture = 'recordings/session_20261127_145446.gt7log';
-const _raceTime = Duration(minutes: 20);
-
+/// Cases R1–R3 and R6 of `docs/timed_race_test_plan.md`. The captures live in
+/// the gitignored `recordings/` folder, so the tests are skipped without them.
 void main() {
-  final available = File(_capture).existsSync();
+  // Le Mans 1: 7 laps in 27'45", one stop. Run as a 25' race.
+  _timedRaceReplay(
+    name: 'Le Mans 1 as a 25 minute race',
+    capture: 'recordings/session_20261127_113920.gt7log',
+    raceTime: const Duration(minutes: 25),
+    pitLaneTime: const Duration(seconds: 90),
+  );
 
-  test(
-    'a time race clock and flag follow the packet counter',
-    () {
-      final replay = _replay(_capture);
-      expect(replay.lapStarts.keys, contains(1), reason: 'lap 1 not seen');
+  // Le Mans 1 as a 24' race: the clock runs out 10 s before the lap 7 line,
+  // and the estimate flips between lap 6 and 7 all race long.
+  _timedRaceReplay(
+    name: 'Le Mans 1 as a 24 minute race',
+    capture: 'recordings/session_20261127_113920.gt7log',
+    raceTime: const Duration(minutes: 24),
+    pitLaneTime: const Duration(seconds: 90),
+    pending: 'flag near the line: worst case and latch (test plan step 4)',
+  );
 
-      // Reference flag: the lap in progress when the 20 minutes ran out.
-      final start = replay.lapStarts[1]!;
-      final expiryPacket = start + _raceTime.inMilliseconds * 60 ~/ 1000;
-      final finalLap = replay.lapStarts.entries
+  // Le Mans 2: 7 laps, stop at the start of lap 5. Laps 4 and 5 (in and out
+  // of the lane) took 277 s and 264 s against ~225 s clean: the stop cost
+  // about 90 s. A driver who timed the pit lane in practice enters that; the
+  // 30 s default is far too little at Le Mans and would leave the estimate a
+  // lap long until the stop. Run as a 20' race, which ends on the stop lap.
+  _timedRaceReplay(
+    name: 'Le Mans 2 as a 20 minute race',
+    capture: 'recordings/session_20261127_145446.gt7log',
+    raceTime: const Duration(minutes: 20),
+    pitLaneTime: const Duration(seconds: 90),
+  );
+}
+
+void _timedRaceReplay({
+  required String name,
+  required String capture,
+  required Duration raceTime,
+  required Duration pitLaneTime,
+  String? pending,
+}) {
+  final Object skip = !File(capture).existsSync()
+      ? 'capture $capture not available'
+      : pending ?? false;
+
+  group(name, () {
+    late _Replay replay;
+    late int start;
+    late int finalLap;
+    late int flagPacket;
+
+    setUpAll(() {
+      if (skip != false) return;
+      replay = _replay(capture, raceTime: raceTime, pitLaneTime: pitLaneTime);
+      start = replay.lapStarts[1]!;
+      final expiryPacket = start + raceTime.inMilliseconds * 60 ~/ 1000;
+      finalLap = replay.lapStarts.entries
           .where((e) => e.value <= expiryPacket)
           .map((e) => e.key)
           .reduce((a, b) => a > b ? a : b);
-      expect(
-        replay.lapStarts.keys.any((lap) => lap > finalLap),
-        isTrue,
-        reason: 'capture ends before the virtual flag',
-      );
+      flagPacket =
+          replay.lapStarts[finalLap + 1] ?? replay.samples.last.packetId;
 
-      // R1: the race clock matches the packet counter from the lap 1 line.
+      // Print laps and how the estimate evolved: useful on a new capture.
+      // ignore: avoid_print
+      print(
+        'lap starts (s): ${replay.lapStarts.map((lap, packet) => MapEntry(lap, ((packet - start) / 60).round()))}, flag at the end of lap $finalLap',
+      );
+      int? previous;
+      for (final s in replay.samples) {
+        if (s.trackLength > 0 && s.finishMeters > 0 && s.finalLap != previous) {
+          // ignore: avoid_print
+          print(s);
+          previous = s.finalLap;
+        }
+      }
+    });
+
+    test('R1: the race clock follows the packet counter', () {
       for (final s in replay.samples) {
         final fromPackets = (s.packetId - start) * 1000 / 60;
         expect(
@@ -46,15 +97,15 @@ void main() {
           reason: 'clock drift at $s',
         );
       }
+    }, skip: skip);
 
-      final estimates = replay.samples
-          .where((s) => s.finishMeters > 0 && s.trackLength > 0)
-          .toList();
+    test('R2: the flag always sits on a line', () {
+      // The only slack is the last metres of a lap measured a little longer
+      // than the reference length, where the car is already at the flag.
+      final estimates = replay.samples.where(
+        (s) => s.finishMeters > 0 && s.trackLength > 0,
+      );
       expect(estimates, isNotEmpty);
-
-      // R2: the flag always sits on a line. The only slack is the last metres
-      // of a lap measured a little longer than the reference length, where
-      // the car is already at the flag.
       for (final s in estimates) {
         final laps = s.finishMeters / s.trackLength;
         expect(
@@ -63,58 +114,24 @@ void main() {
           reason: 'flag between lines at $s',
         );
       }
+    }, skip: skip);
 
-      // Print how the estimate evolved: useful on a new capture.
-      int? previous;
-      for (final s in estimates) {
-        if (s.finalLap != previous) {
-          // ignore: avoid_print
-          print(s);
-          previous = s.finalLap;
-        }
-      }
-
-      // R3: before the flag the estimate is never off by more than one lap,
-      // and on the last lap it is right.
-      final flagPacket = replay.lapStarts[finalLap + 1]!;
-      final racing = estimates.where((s) => s.packetId < flagPacket).toList();
+    test('R3: the flag estimate is right from lap 3, pit stop included', () {
+      final racing = replay.samples.where(
+        (s) => s.lap >= 3 && s.packetId < flagPacket && s.trackLength > 0,
+      );
+      expect(racing, isNotEmpty);
       for (final s in racing) {
-        expect(
-          (s.finalLap - finalLap).abs(),
-          lessThanOrEqualTo(1),
-          reason: 'flag estimate at $s, real lap $finalLap',
-        );
-      }
-      for (final s in racing.where((s) => s.lap == finalLap)) {
         expect(s.finalLap, finalLap, reason: 'at $s');
       }
-    },
-    skip: available ? false : 'capture $_capture not available',
-  );
+    }, skip: skip);
 
-  test(
-    'the flag estimate is right from lap 3, pit stop included',
-    () {
-      final replay = _replay(_capture);
-      final start = replay.lapStarts[1]!;
-      final expiryPacket = start + _raceTime.inMilliseconds * 60 ~/ 1000;
-      final finalLap = replay.lapStarts.entries
-          .where((e) => e.value <= expiryPacket)
-          .map((e) => e.key)
-          .reduce((a, b) => a > b ? a : b);
-      final flagPacket = replay.lapStarts[finalLap + 1]!;
-      for (final s in replay.samples) {
-        if (s.lap >= 3 && s.packetId < flagPacket && s.trackLength > 0) {
-          expect(s.finalLap, finalLap, reason: 'at $s');
-        }
-      }
-    },
-    // The stop at the start of lap 5 costs over a minute: until the planner
-    // charges pit time to the clock (step 3 of the test plan) it expects lap 6.
-    skip: !available
-        ? 'capture $_capture not available'
-        : 'pit time not charged to the clock yet (test plan step 3)',
-  );
+    test('the pit loss is measured on the stop itself', () {
+      final measured = replay.samples.last.pitStopTimeMs;
+      expect(measured, greaterThan(45000));
+      expect(measured, lessThan(150000));
+    }, skip: skip);
+  });
 }
 
 class _Sample {
@@ -124,6 +141,7 @@ class _Sample {
     this.clockMs,
     this.finishMeters,
     this.trackLength,
+    this.pitStopTimeMs,
   );
 
   final int packetId;
@@ -131,6 +149,7 @@ class _Sample {
   final double clockMs;
   final double finishMeters;
   final double trackLength;
+  final double pitStopTimeMs;
 
   int get finalLap =>
       trackLength > 0 ? (finishMeters / trackLength).round() : 0;
@@ -148,8 +167,17 @@ class _Replay {
   final lapStarts = <int, int>{};
 }
 
-_Replay _replay(String path) {
-  final race = Race(RaceType.timeRace, 0, _raceTime.inMilliseconds.toDouble());
+_Replay _replay(
+  String path, {
+  required Duration raceTime,
+  required Duration pitLaneTime,
+}) {
+  final race = Race(
+    RaceType.timeRace,
+    0,
+    raceTime.inMilliseconds.toDouble(),
+    pitLaneTimeMs: pitLaneTime.inMilliseconds.toDouble(),
+  );
   final processor = RaceTelemetryProcessor(race: race);
   final codec = Gt7PacketCodec();
   final filter = Gt7PacketIdFilter();
@@ -193,6 +221,7 @@ _Replay _replay(String path) {
         race.raceClockMs,
         race.plan.finishMeters,
         race.trackLength,
+        race.pitStopTimeMs,
       ),
     );
   }
