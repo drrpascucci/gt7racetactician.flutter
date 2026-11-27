@@ -28,6 +28,11 @@ class RaceViewState {
     this.rangeMeters = 0,
     this.remainingMeters = 0,
     this.finishesWithoutStopping = false,
+    this.pitStops = const <PlannedPitStop>[],
+    this.raceTraveledMeters = 0,
+    this.raceFinishMeters = 0,
+    this.raceLaps = 0,
+    this.refuelTargetLitres = 0,
     this.currentLap,
     this.lastCompletedLap,
   });
@@ -131,9 +136,14 @@ class RaceViewState {
       rangeMeters: plan.rangeMeters,
       remainingMeters: plan.remainingMeters,
       finishesWithoutStopping: plan.finishesWithoutStopping,
+      pitStops: plan.pitStops,
+      raceTraveledMeters: plan.traveledMeters,
+      raceFinishMeters: plan.finishMeters,
+      raceLaps: effectiveTargetLaps,
       lastUpdatedAt: DateTime.now(),
       isInPitLane: race.isInPitLane,
       suggestedFuel: plan.suggestedRefuelLitres,
+      refuelTargetLitres: plan.refuelTargetLitres,
       elapsedTime: elapsedTime,
     );
   }
@@ -180,10 +190,31 @@ class RaceViewState {
   /// True when the current load already reaches the flag.
   final bool finishesWithoutStopping;
 
+  /// Stops still to come, aligned to the lap line where the driver pits.
+  final List<PlannedPitStop> pitStops;
+
+  /// Car position from the lap 1 start line, on the same scale as
+  /// [raceFinishMeters] and [PlannedPitStop.raceMeters].
+  final double raceTraveledMeters;
+
+  /// Total race distance from the lap 1 start line, 0 while unknown.
+  final double raceFinishMeters;
+
+  /// Laps in the race: the count GT7 reports, or the configured target when
+  /// the game reports none. 0 means "use the configured target".
+  final int raceLaps;
+
+  /// True once the race length is known, i.e. after the first clean lap.
+  bool get hasRaceDistance => trackLength > 0 && raceFinishMeters > 0;
+
   final DateTime lastUpdatedAt;
   final Duration elapsedTime;
   final bool isInPitLane;
   final double suggestedFuel;
+
+  /// Litres the tank should hold after a refuel made now (see
+  /// [StintPlan.refuelTargetLitres]); 0 while unknown.
+  final double refuelTargetLitres;
 
   bool get hasStrategyData => trackLength > 0 && averageConsumptionPerLap > 0;
 
@@ -192,10 +223,16 @@ class RaceViewState {
     return remaining.isNegative ? Duration.zero : remaining;
   }
 
+  /// Laps still to start, the current one included.
+  ///
+  /// Uses the lap count GT7 reports (the same one the strategy uses), not the
+  /// settings value: a stale setting made the lap-start banner count down from
+  /// the wrong total.
   int get remainingLaps {
-    if (config.targetLaps <= 0) return 0;
-    if (currentLapNumber <= 0) return config.targetLaps;
-    final remaining = config.targetLaps - currentLapNumber + 1;
+    final total = raceLaps > 0 ? raceLaps : config.targetLaps;
+    if (total <= 0) return 0;
+    if (currentLapNumber <= 0) return total;
+    final remaining = total - currentLapNumber + 1;
     return remaining < 0 ? 0 : remaining;
   }
 }

@@ -8,8 +8,10 @@ fornisce al pilota, in tempo reale, consumi, tempi medi e strategia di sosta.
 
 ## Regola sull'interfaccia
 
-**L'aspetto dell'app non deve cambiare.** Impaginazione, numero e posizione dei
-widget, font, colori ed etichette sono frutto di settimane di messa a punto.
+**L'aspetto dell'app non deve cambiare** senza una richiesta esplicita
+dell'utente. Impaginazione, numero e posizione dei widget, font, colori ed
+etichette sono frutto di settimane di messa a punto. (Eccezione già concordata:
+la barra di avanzamento gara, vedi sotto.)
 
 Il vincolo è sul **risultato visivo**, non sul codice: aggiornare getter,
 parametri e logica di lettura dentro un widget è legittimo, e necessario quando
@@ -89,13 +91,26 @@ questo un giro pulito successivo più lungo del 5% sostituisce il riferimento.
 GT7 non dice se l'auto è ai box. Si inferisce, in ordine di affidabilità:
 
 1. **carburante in aumento** — accade solo durante il rifornimento;
-2. **auto ferma** dopo il via (~1,5 s sotto 1 km/h);
+2. **auto ferma** dopo il via (~3 s sotto 1 km/h: un testacoda in pista ne dura ~2);
 3. **velocità costante e bassa** (~2 s, 20–90 km/h) — limitatore pit lane.
 
 Prima del via la partenza lanciata è anch'essa a velocità costante: il segnale 3
 è quindi soppresso finché `currentLap < 1` e nei primi 500 m del giro 1.
 Verificato sui log: prima del traguardo GT7 riporta `currentLap = 0` e l'auto
 percorre 70–150 m a 112–156 km/h.
+
+Sotto i 90 km/h lo stato box si abbandona solo dopo 10 s senza segnali (la
+frenata dal limitatore alla piazzola interrompe il segnale 3), sopra dopo 0,5 s.
+
+Ai box il riquadro NEXT STOP mostra i **litri totali da avere a fine
+rifornimento** (`StintPlan.refuelTargetLitres`), calcolati dalla posizione
+attuale: il pilota può fermarsi prima del giro previsto (usura gomme, che la
+telemetria non riporta). Mai un numero segnaposto: senza dato scrive UPDATING.
+In corsia box **nessun banner** (BOX THIS LAP, giri rimanenti, cambio vista).
+
+La sosta proposta è l'ultimo giro il cui traguardo si raggiunge con almeno
+mezzo giro di carburante; dentro un giro può solo anticipare, mai posticipare
+(evita lo sfarfallio quando il carburante è al limite).
 
 ## Comandi
 
@@ -127,6 +142,71 @@ dart run tool/analyze_start.dart ../../samplelogs/high_speedring_2.gt7log
 Pop-Location
 ```
 
+## Emulatore e registrazione delle sessioni
+
+Il PC fa da ponte fra la PS e l'emulatore Android: `tool/relay.dart` manda
+l'heartbeat alla console, salva ogni pacchetto in `recordings/*.gt7log`
+(gitignored, stesso formato dei log di esempio) e lo inoltra all'emulatore.
+**L'app non sa nulla del relay**: si collega alla PS come sempre e riceve i
+pacchetti sulla sua porta 33740.
+
+```
+PS ──UDP──► PC :33740 (relay.dart) ──► 127.0.0.1:33750 ──adb emu redir──► emulatore :33740
+                    │
+                    └─► recordings/session_YYYYMMDD_HHMMSS.gt7log
+```
+
+Tutto in un comando (emulatore, redirect, install, avvio app, relay):
+
+```powershell
+.\scripts\emulator_relay.ps1 -PlaystationIp 192.168.1.17 -Install
+```
+
+Senza PS, `tool/fake_ps.dart` riproduce un log via UDP verso il relay
+(lanciato con `--ps 127.0.0.1`): prova l'intera catena live.
+
+```powershell
+Push-Location packages\gt7_telemetry
+dart run tool/relay.dart --ps 127.0.0.1
+dart run tool/fake_ps.dart ../../samplelogs/high_speedring_2.gt7log --speed 4
+Pop-Location
+```
+
+Controllo dell'app sull'emulatore (adb in `%LOCALAPPDATA%\Android\Sdk\platform-tools`):
+`adb exec-out screencap -p > shot.png` per lo schermo, `adb exec-out uiautomator
+dump /dev/tty` per testi e coordinate, `adb shell input tap x y` per i tocchi,
+`adb shell settings put system accelerometer_rotation 0` seguito da
+`adb shell settings put system user_rotation 0|1` per portrait/landscape (se
+`adb shell service check window` risponde "not found" l'emulatore è in uno
+stato rotto: `adb emu kill` e riavvio a freddo con `-no-snapshot`).
+Package: `it.pasqc.gt7racetactician_app`.
+
+Il relay mette in coda (max 600) i pacchetti che il sistema non accetta subito;
+`fwdDropped` nella riga `STATUS` conta quelli scartati. Il canale `adb redir`
+verso l'emulatore non regge ~360 pacchetti/s: **per i replay usa al massimo
+2×**; a 2× e a 60 Hz reali (gara di Le Mans) resta a zero.
+
+Il filtro sui `packetId` dell'app scarta i pacchetti con ID più basso
+dell'ultimo visto: se un replay riparte da capo, riavvia l'app (o STOP/START)
+prima di rilanciarlo, altrimenti la dashboard resta ferma.
+
+## Portrait
+
+In verticale la dashboard usa `PortraitDashboard` (box due per riga, gomme a
+tutta larghezza) e la barra gara corre sul lato destro; il landscape resta il
+layout principale e non passa da quel codice. Il manifest usa `fullUser`, che
+rispetta il blocco rotazione del telefono.
+
+## Barra di avanzamento gara
+
+`RaceProgressBar` (sotto la dashboard in landscape, sul lato destro in portrait)
+rappresenta l'intera gara: ruota = posizione dell'auto, `P nnL` = soste future
+con i litri da avere **dopo** il rifornimento. I dati vengono da
+`StintPlan.pitStops`, `traveledMeters` e `finishMeters`, tutti misurati dalla
+linea di partenza del giro 1 (il rodaggio prima del via è escluso). Le soste
+cadono sulla linea del traguardo dell'ultimo giro raggiungibile; prima della
+lunghezza pista la barra mostra `RACE LENGTH AFTER LAP 1`.
+
 ## Log di esempio
 
 `samplelogs/*.gt7log` sono catture UDP grezze (non decifrate) di sessioni reali.
@@ -145,9 +225,12 @@ invarianti e plausibilità, mai valori esatti di fine gara.
 
 ## Stato dei test
 
-`test/runtime_shell_test.dart` ha 8 test rossi **preesistenti**: cercano
-etichette UI ("Search PS", "LAST") rimosse da rinomine precedenti. Non sono
-correlati alla logica di gara.
+`test/runtime_shell_test.dart` è stato riallineato alla dashboard attuale
+(etichette maiuscole, impostazioni a schede, selettore LAPS | DELTA). **Tutta
+la suite è verde.** `DashboardStatusBar` ora ha il testo elastico con ellissi:
+nei test (font con glifi quadrati, più larghi del reale) a 720 dp strabordava.
+Le sigle FL/FR/RL/RR delle gomme non esistono più (rimosso il parametro
+`label` di `TyreTile`).
 
 ## Lingua
 

@@ -54,36 +54,54 @@ class DeltaBox extends StatelessWidget {
           Positioned(
             top: 4,
             left: 6,
-            child: Text(
-              label.toUpperCase(),
-              style: TextStyle(
-                color: labelColor,
-                fontSize: 14.4,
-                fontWeight: FontWeight.bold,
-                letterSpacing: 1.2,
-                fontFamily: UiConstants.labelFontFamily,
+            right: 6,
+            // Same label as before; shrinks only if the box is too narrow.
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                label.toUpperCase(),
+                style: TextStyle(
+                  color: labelColor,
+                  fontSize: 14.4,
+                  fontWeight: FontWeight.bold,
+                  letterSpacing: 1.2,
+                  fontFamily: UiConstants.labelFontFamily,
+                ),
               ),
             ),
           ),
+          // Scales down only when the box is narrower than the value (portrait);
+          // when it fits, the value renders exactly as before.
           Center(
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  hasData
-                      ? formatAdaptiveSignedDurationMs(deltaMs, compact: true)
-                      : 'UPDATING',
-                  style: TextStyle(
-                    color: qualitativeColor, // Text color matches border
-                    fontSize: hasData ? UiConstants.compactBigFontSize
-                        : UiConstants.smallFontSize,
-                    fontWeight: FontWeight.bold,
-                    fontFamily: UiConstants.valueFontFamily,
-                  ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4.0),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      hasData
+                          ? formatAdaptiveSignedDurationMs(
+                              deltaMs,
+                              compact: true,
+                            )
+                          : 'UPDATING',
+                      style: TextStyle(
+                        color: qualitativeColor, // Text color matches border
+                        fontSize: hasData
+                            ? UiConstants.compactBigFontSize
+                            : UiConstants.smallFontSize,
+                        fontWeight: FontWeight.bold,
+                        fontFamily: UiConstants.valueFontFamily,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Icon(icon, color: qualitativeColor, size: 27),
+                  ],
                 ),
-                const SizedBox(width: 10),
-                Icon(icon, color: qualitativeColor, size: 27),
-              ],
+              ),
             ),
           ),
         ],

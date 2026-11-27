@@ -11,13 +11,16 @@ void main() async {
     appName: "GT7 Tactician",
     packageName: "it.pasqc.gt7_tactician",
     buildNumber: "0",
-    version: "0.1.10",
+    version: "0.3.0",
   );
 
   // Set system UI configuration but don't await to avoid blocking app startup
+  // Landscape is the main layout; portrait is allowed so the race progress bar
+  // can run vertically down the side of the dashboard.
   SystemChrome.setPreferredOrientations([
     DeviceOrientation.landscapeLeft,
     DeviceOrientation.landscapeRight,
+    DeviceOrientation.portraitUp,
   ]);
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
 

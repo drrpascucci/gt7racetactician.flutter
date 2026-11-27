@@ -3,6 +3,38 @@ import 'dart:math';
 import 'package:gt7_domain/src/race_enums.dart';
 import 'package:gt7_domain/src/race_stint.dart';
 
+/// One planned visit to the pits, placed where the driver will actually stop.
+class PlannedPitStop {
+  const PlannedPitStop({
+    required this.stopNumber,
+    required this.lap,
+    required this.raceMeters,
+    required this.fuelAfterRefuelLitres,
+  });
+
+  /// 1-based index among the stops still to come.
+  final int stopNumber;
+
+  /// Lap at the end of which the driver pits.
+  final int lap;
+
+  /// Position of the stop measured from the lap 1 start line.
+  ///
+  /// Stops happen on the start/finish line, so this is a whole number of laps,
+  /// except when the car cannot reach the next line and must box right away.
+  final double raceMeters;
+
+  /// Litres the tank should hold when the car leaves the pits: enough for the
+  /// stint that follows, plus the safety margin.
+  final double fuelAfterRefuelLitres;
+
+  @override
+  String toString() =>
+      'PlannedPitStop(#$stopNumber lap=$lap '
+      'at=${raceMeters.toStringAsFixed(0)}m '
+      'fuel=${fuelAfterRefuelLitres.toStringAsFixed(1)}l)';
+}
+
 /// Outcome of a strategy computation.
 ///
 /// Everything is reasoned about in metres — the only quantity that survives a
@@ -18,6 +50,10 @@ class StintPlan {
     required this.rangeMeters,
     required this.suggestedRefuelLitres,
     required this.finishesWithoutStopping,
+    this.pitStops = const <PlannedPitStop>[],
+    this.traveledMeters = 0,
+    this.finishMeters = 0,
+    this.refuelTargetLitres = 0,
   });
 
   const StintPlan.empty()
@@ -28,9 +64,27 @@ class StintPlan {
       remainingMeters = 0,
       rangeMeters = 0,
       suggestedRefuelLitres = 0,
-      finishesWithoutStopping = false;
+      finishesWithoutStopping = false,
+      pitStops = const <PlannedPitStop>[],
+      traveledMeters = 0,
+      finishMeters = 0,
+      refuelTargetLitres = 0;
 
   final List<RaceStint> stints;
+
+  /// Every stop still to come, in race order, aligned to the lap line where the
+  /// driver will actually enter the pits.
+  final List<PlannedPitStop> pitStops;
+
+  /// Car position measured from the lap 1 start line.
+  ///
+  /// Unlike the raw odometer it excludes the run-up before the start line, so
+  /// it lines up with [finishMeters] and [PlannedPitStop.raceMeters].
+  final double traveledMeters;
+
+  /// Total race distance measured from the lap 1 start line. For a time race
+  /// this is an estimate that moves with the average lap time.
+  final double finishMeters;
 
   /// Lap at the end of which the driver must enter the pits, or -1 when it
   /// cannot be computed yet.
@@ -59,6 +113,15 @@ class StintPlan {
   /// True when the current fuel load already covers the rest of the race.
   final bool finishesWithoutStopping;
 
+  /// Litres the tank should hold when refuelling ends, for a stop made at the
+  /// car's current position; 0 while unknown.
+  ///
+  /// A total, not an amount to add: it stays put while fuel flows in, and it
+  /// holds whichever lap the driver actually stops on (tyre wear, damage).
+  /// With more tanks still needed the distance is split evenly, as for the
+  /// planned stops.
+  final double refuelTargetLitres;
+
   @override
   String toString() {
     return 'StintPlan('
@@ -73,11 +136,32 @@ class StintPlan {
 
 /// Builds the pit strategy from distance-based fuel figures.
 class StintPlanner {
-  const StintPlanner({this.safetyMarginRatio = 0.02});
+  const StintPlanner({
+    this.safetyMarginRatio = 0.02,
+    this.refuelReserveLaps = 0.5,
+    this.pitLineReserveLaps = 0.5,
+  });
 
-  /// Fraction of extra fuel added to every refuel suggestion to absorb
-  /// consumption spikes (traffic, a wetter track, a defensive lap).
+  /// Fraction of extra fuel added to [StintPlan.suggestedRefuelLitres] to
+  /// absorb consumption spikes (traffic, a wetter track, a defensive lap).
   final double safetyMarginRatio;
+
+  /// Laps of fuel left in the tank, at the flag or at the next stop, on top of
+  /// the expected consumption whenever a refuel total is proposed.
+  ///
+  /// A fixed share of the stint was too thin: at Le Mans 2% meant arriving with
+  /// 0.2 l, and with a consumption estimate built on fewer laps the car ran
+  /// dry before the flag. Half a lap absorbs that without loading a full lap
+  /// of extra weight.
+  final double refuelReserveLaps;
+
+  /// Laps of fuel the car must still have when it reaches the line of the lap
+  /// proposed for the stop; with less, the stop is moved one lap earlier.
+  ///
+  /// Arriving nearly dry is a risk (one slower, thirstier lap and the car
+  /// stops on track), and it is also where the proposal flickers between two
+  /// laps, because the fuel reading wobbles around the boundary.
+  final double pitLineReserveLaps;
 
   StintPlan plan({
     required RaceType raceType,
@@ -92,8 +176,10 @@ class StintPlanner {
     required double tankCapacity,
     required double fuelPerMeter,
     required double avgLapTimeMs,
+    int? latestFirstStopLap,
+    bool boxNow = false,
   }) {
-    if (trackLength <= 0 || fuelPerMeter <= 0 || tankCapacity <= 0) {
+    if (trackLength <= 0) {
       return const StintPlan.empty();
     }
 
@@ -108,17 +194,41 @@ class StintPlanner {
       avgLapTimeMs: avgLapTimeMs,
     );
 
-    if (remainingMeters <= 0) {
-      return const StintPlan.empty();
+    // Absolute odometer position measured from the start line of lap 1, so a
+    // boundary can be turned into a lap number by a single division.
+    final traveledMeters = completedLaps * trackLength + lapMeters;
+    final finishKnown = raceType == RaceType.lapRace
+        ? raceLaps > 0
+        : raceTimeMs > 0 && avgLapTimeMs > 0;
+    final finishMeters = finishKnown
+        ? traveledMeters + max(0.0, remainingMeters)
+        : 0.0;
+
+    if (remainingMeters <= 0 || fuelPerMeter <= 0 || tankCapacity <= 0) {
+      // No fuel strategy yet (or any more), but the race length is known and
+      // still worth showing.
+      return StintPlan(
+        stints: const <RaceStint>[],
+        nextPitLap: -1,
+        earliestPitLap: -1,
+        remainingStops: 0,
+        remainingMeters: max(0.0, remainingMeters),
+        rangeMeters: 0,
+        suggestedRefuelLitres: 0,
+        finishesWithoutStopping: false,
+        traveledMeters: traveledMeters,
+        finishMeters: finishMeters,
+      );
     }
 
     final rangeMeters = currentFuel / fuelPerMeter;
     final metersPerTank = tankCapacity / fuelPerMeter;
-
-    // Absolute odometer position measured from the start line of lap 1, so a
-    // boundary can be turned into a lap number by a single division.
-    final traveledMeters = completedLaps * trackLength + lapMeters;
-    final finishMeters = traveledMeters + remainingMeters;
+    final refuelTargetLitres = _fuelAfterStop(
+      metersAfter: remainingMeters,
+      fuelPerMeter: fuelPerMeter,
+      tankCapacity: tankCapacity,
+      trackLength: trackLength,
+    );
 
     if (rangeMeters >= remainingMeters) {
       final finalLap = _lapAt(finishMeters, trackLength);
@@ -142,6 +252,9 @@ class StintPlanner {
         rangeMeters: rangeMeters,
         suggestedRefuelLitres: 0,
         finishesWithoutStopping: true,
+        traveledMeters: traveledMeters,
+        finishMeters: finishMeters,
+        refuelTargetLitres: refuelTargetLitres,
       );
     }
 
@@ -155,7 +268,13 @@ class StintPlanner {
     var stintStartMeters = traveledMeters - lapMeters;
 
     // First stop: the lap the driver must complete before pitting.
-    final nextPitLap = _lapAt(boundaryMeters, trackLength);
+    final nextPitLap = _stopLap(
+      position: traveledMeters,
+      rangeMeters: rangeMeters,
+      currentLap: completedLaps + 1,
+      trackLength: trackLength,
+      latestLap: latestFirstStopLap,
+    );
 
     for (var i = 0; i <= remainingStops; i++) {
       final isFinal = i == remainingStops;
@@ -206,7 +325,146 @@ class StintPlanner {
         tankCapacity: tankCapacity,
       ),
       finishesWithoutStopping: false,
+      pitStops: _planPitStops(
+        traveledMeters: traveledMeters,
+        finishMeters: finishMeters,
+        trackLength: trackLength,
+        currentFuel: currentFuel,
+        fuelPerMeter: fuelPerMeter,
+        tankCapacity: tankCapacity,
+        firstStopLap: nextPitLap,
+        boxNow: boxNow,
+      ),
+      traveledMeters: traveledMeters,
+      finishMeters: finishMeters,
+      refuelTargetLitres: refuelTargetLitres,
     );
+  }
+
+  /// Lap at the end of which to pit, for a car at [position] with
+  /// [rangeMeters] of fuel.
+  ///
+  /// The last lap line reached with [pitLineReserveLaps] still in the tank;
+  /// if even the current lap's line comes too close, the current lap; if that
+  /// line is out of reach altogether, the last line the fuel reaches. Never
+  /// later than [latestLap] when one is given and still ahead.
+  int _stopLap({
+    required double position,
+    required double rangeMeters,
+    required int currentLap,
+    required double trackLength,
+    int? latestLap,
+  }) {
+    // A hair of tolerance so a stint planned to end exactly on a line with the
+    // reserve in hand is not pushed a lap earlier by rounding.
+    final tolerance = trackLength * 1e-6;
+    final reserve = pitLineReserveLaps * trackLength;
+    final reachable = ((position + rangeMeters + tolerance) / trackLength)
+        .floor();
+    final safe = ((position + rangeMeters - reserve + tolerance) / trackLength)
+        .floor();
+    var lap = safe >= currentLap ? safe : min(reachable, currentLap);
+    if (latestLap != null && latestLap >= currentLap && latestLap < lap) {
+      lap = latestLap;
+    }
+    return lap;
+  }
+
+  /// Litres to hold after a stop that leaves [metersAfter] to the flag.
+  ///
+  /// The distance is split evenly over the tanks it needs and each tank keeps
+  /// [refuelReserveLaps] in hand, capped at the tank size.
+  double _fuelAfterStop({
+    required double metersAfter,
+    required double fuelPerMeter,
+    required double tankCapacity,
+    required double trackLength,
+  }) {
+    final reserveMeters = refuelReserveLaps * trackLength;
+    final metersPerTank = tankCapacity / fuelPerMeter;
+    final usablePerTank = metersPerTank > reserveMeters
+        ? metersPerTank - reserveMeters
+        : metersPerTank;
+    final tanksNeeded = max(1, (metersAfter / usablePerTank).ceil());
+    return min(
+      tankCapacity,
+      (metersAfter / tanksNeeded + reserveMeters) * fuelPerMeter,
+    );
+  }
+
+  /// Walks the race forward stop by stop.
+  ///
+  /// Each stop lands on the last lap line the fuel on board can reach. The
+  /// load taken there splits the distance still to run evenly over the tanks
+  /// it needs, so the car never carries fuel it will not burn before the next
+  /// visit. Aligning every stop to a lap line, instead of to the point where
+  /// the tank would run dry, is what makes the later stops land where the
+  /// driver will really make them.
+  List<PlannedPitStop> _planPitStops({
+    required double traveledMeters,
+    required double finishMeters,
+    required double trackLength,
+    required double currentFuel,
+    required double fuelPerMeter,
+    required double tankCapacity,
+    required int firstStopLap,
+    bool boxNow = false,
+  }) {
+    const maxStops = 50;
+    final stops = <PlannedPitStop>[];
+    var position = traveledMeters;
+    var fuel = currentFuel;
+
+    while (stops.length < maxStops) {
+      final range = fuel / fuelPerMeter;
+      if (position + range >= finishMeters) {
+        break;
+      }
+
+      var lap = stops.isEmpty
+          ? firstStopLap
+          : _stopLap(
+              position: position,
+              rangeMeters: range,
+              // The car leaves the box on the lap after the stop line.
+              currentLap: (position / trackLength + 1e-6).floor() + 1,
+              trackLength: trackLength,
+            );
+      var stopMeters = lap * trackLength;
+      if (boxNow && stops.isEmpty) {
+        // The car is in the pit lane: the first stop is the one under way,
+        // and its load is the refuel total shown in the box.
+        stopMeters = position;
+        lap = (position / trackLength).floor();
+      } else if (stopMeters <= position) {
+        if (stops.isNotEmpty) {
+          // A full load does not cover a single lap: no sensible plan exists.
+          break;
+        }
+        // The next lap line is out of reach: the driver must box right away.
+        stopMeters = position;
+      }
+
+      final litres = _fuelAfterStop(
+        metersAfter: finishMeters - stopMeters,
+        fuelPerMeter: fuelPerMeter,
+        tankCapacity: tankCapacity,
+        trackLength: trackLength,
+      );
+
+      stops.add(
+        PlannedPitStop(
+          stopNumber: stops.length + 1,
+          lap: lap,
+          raceMeters: stopMeters,
+          fuelAfterRefuelLitres: litres,
+        ),
+      );
+      position = stopMeters;
+      fuel = litres;
+    }
+
+    return List<PlannedPitStop>.unmodifiable(stops);
   }
 
   /// Metres still to run before the flag.

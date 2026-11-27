@@ -113,6 +113,13 @@ class Race {
 
   StintPlan? _cachedPlan;
   double _planComputedAtMeters = 0;
+
+  /// Earliest pit lap proposed so far on the current lap and stint. Within a
+  /// lap the proposal may only move earlier: a fuel reading wobbling around a
+  /// boundary must not make it flick back and forth. A new lap or a refuel
+  /// starts afresh.
+  int? _latchedPitLap;
+  String? _latchKey;
   bool _wasRefuelling = false;
 
   /// Number of times the plan has been rebuilt. Exposed for tests and
@@ -216,6 +223,13 @@ class Race {
   int get completedLapCount =>
       laps.where((lap) => lap.complete && lap.lapNumber > 0).length;
 
+  /// Laps behind the car according to the game's own lap counter.
+  ///
+  /// Unlike [completedLapCount] it stays right when the app joins a race
+  /// already under way (restart, reconnection): laps never observed still
+  /// count, so the distance to the flag is not overstated.
+  int get lapsBehindCar => max(0, currentLapNumber - 1);
+
   RaceStint? shortestStint() {
     final stints = predictedStints;
     if (stints.isEmpty) {
@@ -235,12 +249,26 @@ class Race {
   }
 
   StintPlan _computePlan() {
+    final key = '$lapsBehindCar:$lastRefuelLap';
+    final plan = _plan(
+      latestFirstStopLap: key == _latchKey ? _latchedPitLap : null,
+    );
+    final latched = _latchedPitLap;
+    if (plan.nextPitLap > 0 &&
+        (key != _latchKey || latched == null || plan.nextPitLap < latched)) {
+      _latchKey = key;
+      _latchedPitLap = plan.nextPitLap;
+    }
+    return plan;
+  }
+
+  StintPlan _plan({int? latestFirstStopLap}) {
     return _planner.plan(
       raceType: raceType,
       raceLaps: raceLaps,
       raceTimeMs: raceTimeMs,
       elapsedTimeMs: elapsedTimeMs(),
-      completedLaps: completedLapCount,
+      completedLaps: lapsBehindCar,
       currentStintStartLap: max(lastRefuelLap, 1),
       trackLength: trackLength,
       lapMeters: odometer.lapMeters,
@@ -248,6 +276,8 @@ class Race {
       tankCapacity: tankCapacity,
       fuelPerMeter: fuelPerMeter,
       avgLapTimeMs: avgLapTimeMs(),
+      latestFirstStopLap: latestFirstStopLap,
+      boxNow: isInPitLane,
     );
   }
 
@@ -401,10 +431,7 @@ class Race {
       candidates = candidates.sublist(candidates.length - window);
     }
 
-    final total = candidates.fold<double>(
-      0,
-      (sum, lap) => sum + lap.lapTimeMs,
-    );
+    final total = candidates.fold<double>(0, (sum, lap) => sum + lap.lapTimeMs);
     return total / candidates.length;
   }
 
@@ -490,6 +517,8 @@ class Race {
     currentFuelLevel = 0;
     isInPitLane = false;
     _wasRefuelling = false;
+    _latchedPitLap = null;
+    _latchKey = null;
     _invalidatePlan();
   }
 
@@ -498,6 +527,10 @@ class Race {
   }
 
   void notifyPitLane(int lapNumber, double fuelLevel, bool isInPit) {
+    if (isInPitLane != isInPit) {
+      // The planned stops change shape: in the lane the stop is happening now.
+      _invalidatePlan();
+    }
     isInPitLane = isInPit;
     if (isInPit) {
       odometer.markPitStopInCurrentLap();

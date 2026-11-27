@@ -11,7 +11,7 @@ class FuelStopBox extends StatelessWidget {
     required this.hasData,
     required this.currentLap,
     required this.isInPitLane,
-    required this.suggestedFuel,
+    required this.refuelTargetLitres,
     required this.finishesWithoutStopping,
   });
 
@@ -20,7 +20,12 @@ class FuelStopBox extends StatelessWidget {
   final bool hasData;
   final int currentLap;
   final bool isInPitLane;
-  final double suggestedFuel;
+
+  /// Litres the tank should hold once refuelling ends, for a stop made now.
+  ///
+  /// A total rather than an amount to add: it does not shrink while the fuel
+  /// goes in, and it is right whichever lap the driver chose to stop on.
+  final double refuelTargetLitres;
 
   /// True when the fuel on board already reaches the flag.
   ///
@@ -28,21 +33,40 @@ class FuelStopBox extends StatelessWidget {
   /// left, instead of being re-derived here from lap counts and stint times.
   final bool finishesWithoutStopping;
 
+  bool get _isPitLap =>
+      hasData && pitWindowEnd > 0 && currentLap == pitWindowEnd;
+
+  /// The text the driver reads in the box.
+  ///
+  /// Never shows a placeholder number: while a value is missing the box says
+  /// UPDATING.
+  String get label {
+    if (isInPitLane && currentLap > 1) {
+      return refuelTargetLitres > 0
+          ? '${refuelTargetLitres.ceil()} L'
+          : 'UPDATING';
+    }
+    if (hasData && finishesWithoutStopping) {
+      return 'STAY OUT';
+    }
+    if (!hasData || pitWindowEnd <= 0) {
+      return 'UPDATING';
+    }
+    if (_isPitLap) {
+      return 'BOX';
+    }
+    // The planner reports start = -1 once the window has already opened: from
+    // then on it runs from the lap being driven to the last reachable lap.
+    final windowStart = pitWindowStart > currentLap ? pitWindowStart : currentLap;
+    return pitWindowEnd > windowStart && windowStart > 0
+        ? 'L $windowStart - $pitWindowEnd'
+        : 'L $pitWindowEnd';
+  }
+
   @override
   Widget build(BuildContext context) {
-    final isPitLap = hasData && pitWindowEnd > 0 && currentLap == pitWindowEnd;
-    final suggestedFuelString = suggestedFuel.ceil().toStringAsFixed(0);
-    final pitWindow = pitWindowEnd  > pitWindowStart && pitWindowStart > 0 ? "$pitWindowStart - $pitWindowEnd" : "$pitWindowStart";
-    final lapText =
-        isInPitLane && currentLap > 1
-        ? suggestedFuelString
-        : hasData && finishesWithoutStopping
-        ? 'STAY OUT'
-        : !hasData || pitWindowEnd <= 0
-        ? 'UPDATING'
-        : isPitLap
-        ? 'BOX'
-        : 'L $pitWindow';
+    final isPitLap = _isPitLap;
+    final lapText = label;
     final double fontSize = hasData ? UiConstants.compactBigFontSize : UiConstants.smallFontSize;
 
     return Container(

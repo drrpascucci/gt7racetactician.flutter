@@ -53,7 +53,6 @@ class TyreGridSmartphone extends StatelessWidget {
                   children: [
                     Expanded(
                       child: TyreTile(
-                        label: 'FL',
                         temp: tyreTemps.isEmpty ? 80 : tyreTemps.frontLeft,
                         coldMax: config.tyreColdMax,
                         optimalMax: config.tyreOptimalMax,
@@ -65,7 +64,6 @@ class TyreGridSmartphone extends StatelessWidget {
                     SizedBox(width: cellSpacing),
                     Expanded(
                       child: TyreTile(
-                        label: 'FR',
                         temp: tyreTemps.isEmpty ? 80 : tyreTemps.frontRight,
                         coldMax: config.tyreColdMax,
                         optimalMax: config.tyreOptimalMax,
@@ -83,7 +81,6 @@ class TyreGridSmartphone extends StatelessWidget {
                   children: [
                     Expanded(
                       child: TyreTile(
-                        label: 'RL',
                         temp: tyreTemps.isEmpty ? 100.0 : tyreTemps.rearLeft,
                         coldMax: config.tyreColdMax,
                         optimalMax: config.tyreOptimalMax,
@@ -95,7 +92,6 @@ class TyreGridSmartphone extends StatelessWidget {
                     SizedBox(width: cellSpacing),
                     Expanded(
                       child: TyreTile(
-                        label: 'RR',
                         temp: tyreTemps.isEmpty ? 140.1 : tyreTemps.rearRight,
                         coldMax: config.tyreColdMax,
                         optimalMax: config.tyreOptimalMax,

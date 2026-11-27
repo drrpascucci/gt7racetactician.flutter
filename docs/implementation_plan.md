@@ -188,7 +188,140 @@ dell'ultimo commit: fallivano già identici. **Non correlati alla strategia.**
 
 ---
 
+## Barra di avanzamento gara (2026-11-27)
+
+Richiesta esplicita dell'utente, quindi eccezione concordata alla regola
+sull'aspetto: una barra a tutta larghezza che rappresenta l'intera gara.
+
+| Domanda | Scelta | Motivo |
+| --- | --- | --- |
+| Dove | Sotto la dashboard in landscape, a destra in portrait | Richiesta utente; il portrait è stato sbloccato (`main.dart`, manifest `fullUser`) |
+| Quali soste | Tutte quelle previste | Richiesta utente |
+| Posizione della sosta | Linea del traguardo dell'ultimo giro raggiungibile | È lì che il pilota entra davvero ai box |
+| Litri mostrati | Carburante da avere **dopo** il rifornimento | Richiesta utente ("P 30L") |
+
+Calcolo in `StintPlanner._planPitStops`: si avanza sosta per sosta; ogni
+carico divide in parti uguali la distanza residua sui serbatoi che servono,
+con il margine del 2%. Allineare ogni sosta alla linea del giro (invece che al
+punto in cui il serbatoio si svuota) sposta correttamente le soste successive.
+
+**Differenza voluta con `NEXT STOP`:** il box mostra in pit lane
+`suggestedRefuelLitres` (litri da *aggiungere*, calcolati dal punto di secco),
+la barra i litri *totali* dopo la sosta. Possono differire di qualche litro.
+
+`StintPlan` ora riporta `traveledMeters`/`finishMeters` anche quando i consumi
+non sono ancora noti, così la barra mostra la gara appena c'è la lunghezza
+pista.
+
+Test: `packages/gt7_domain/test/pit_stop_plan_test.dart`,
+`test/race_progress_bar_test.dart`. Verificato sull'emulatore con
+`high_speedring_2` riprodotto attraverso il relay.
+
+## Prima prova in pista (2026-11-27, Le Mans, 7 giri)
+
+Registrata in `recordings/session_20261127_113920.gt7log` via relay, nessun
+pacchetto perso. Giri da 13,3–13,7 km, un rifornimento a fine giro 3
+(36,2 → 88,9 L, a 43 m dal traguardo), arrivo 2° con 9,7 L.
+
+* **Consumi, soste, barra:** corretti dal vivo. Dopo il giro 1 la barra
+  mostrava `P 36L` a fine giro 5 (finestra L 2-5); dopo la sosta "STAY OUT".
+* **Giri rimanenti sbagliati (corretto):** `RaceViewState.remainingLaps`
+  usava `config.targetLaps` (10) invece dei giri di GT7 (7). Ora usa
+  `raceLaps`, con fallback sulle impostazioni (`test/remaining_laps_test.dart`).
+* **Temperature gomme illeggibili (corretto):** in modalità tablet su telefono
+  i riquadri sono alti ~30 dp e il bordo fisso da 8 dp copriva i numeri (la
+  barra ha tolto altezza). Il bordo ora scala con il riquadro (8 dp sui
+  riquadri normali) e il valore si riduce invece di essere tagliato
+  (`test/tyre_tile_test.dart`).
+* **Contachilometri del box CURRENT LAP (corretto):** mostrava
+  `totalDistanceMeters`, cioè tutta la sessione compreso il rodaggio prima del
+  via. Ora mostra `lapDistanceMeters`, i metri del giro in corso
+  (`test/portrait_dashboard_test.dart`).
+
+## Seconda prova a Le Mans (2026-11-27)
+
+7 giri, target 27'45", cambiata al 100%. Registrazione
+`session_20261127_145446.gt7log`, 0 pacchetti persi. Consumo ~20 L/giro, una
+sosta a inizio giro 5 (box arancione con 35 L da aggiungere), arrivo con 10 L.
+
+* **NEXT STOP "L -1" (corretto):** quando il primo giro utile è già passato il
+  planner riporta `earliestPitLap = -1`; il box lo stampava. Ora la finestra
+  parte dal giro in corso ("L 4 - 5"), `test/fuel_stop_box_test.dart`. Regola:
+  il box non mostra mai un numero segnaposto, senza dato scrive UPDATING.
+* **Litri ai box = totale dopo il rifornimento:** il pilota si è fermato un
+  giro prima del previsto per l'usura gomme (la telemetria non la riporta).
+  Il box mostrava i litri *da aggiungere* (`suggestedRefuelLitres`, calcolati
+  sulla sosta pianificata e in calo mentre il carburante entra). Ora mostra
+  `StintPlan.refuelTargetLitres` come "58 L": litri da avere a fine
+  rifornimento per una sosta fatta *dove si trova l'auto*, distanza al
+  traguardo divisa sui pieni necessari + margine. Non dipende dal carburante a
+  bordo, quindi resta fermo durante il rifornimento. Sul replay: 58 L contro
+  57,8 L realmente consumati dal box alla bandiera.
+* **Rilevamento box più robusto:** auto ferma ≥ 3 s (era 1,5: un'auto ferma in
+  pista per ~1,8 s a metà giro 4 risultava ai box); sotto i 90 km/h lo stato
+  box si lascia dopo 10 s invece di 0,5 (la frenata dal limitatore alla
+  piazzola faceva comparire "BOX" per un istante).
+* **Replay automatico:** `test/le_mans_next_stop_replay_test.dart` ripassa la
+  registrazione (saltato se `recordings/` non c'è) e controlla: mai "-1",
+  totale stabile durante il rifornimento e sufficiente fino al traguardo, una
+  sola comparsa della lettura box.
+* **Giri dal contatore GT7:** il planner usava i giri *osservati*; se l'app si
+  collega a gara iniziata ne contava uno in meno (barra indietro di un giro,
+  74 L invece di 56 nel replay da metà gara). Ora `Race.lapsBehindCar`.
+* **Riserva di mezzo giro:** il margine del 2% lasciava 0,2 L al traguardo (e
+  con stime su meno giri si restava a secco). Ogni totale di rifornimento
+  (box e `P nnL` della barra) ora tiene `refuelReserveLaps = 0.5` giri in
+  più: 67 L nel replay, ~9 L all'arrivo.
+* **BOX THIS LAP soppresso in corsia box:** a Le Mans la corsia box taglia il
+  traguardo, il "giro della sosta" iniziava con l'auto già ai box e l'avviso
+  copriva i litri (`test/pit_alert_test.dart`).
+* **Regola: nessun banner in corsia box.** Né BOX THIS LAP, né "N LAPS
+  REMAINING", né il banner di cambio vista; quello già a schermo sparisce
+  all'ingresso in corsia (`test/pit_alert_test.dart`).
+* **Sosta un giro prima se si arriva quasi a secco:** se al traguardo del giro
+  proposto resterebbe meno di mezzo giro di carburante
+  (`StintPlanner.pitLineReserveLaps`), la sosta è proposta al giro prima; se
+  è troppo vicino anche il traguardo del giro in corso, "BOX" subito. Nel
+  replay propone fine giro 4, dove il pilota si è davvero fermato.
+* **Niente sfarfallio:** dentro lo stesso giro (e stesso stint) il giro della
+  sosta può solo anticipare (`Race._latchedPitLap`, passato al planner come
+  `latestFirstStopLap`); a ogni nuovo giro o rifornimento si ricalcola libero.
+  Il replay verifica che nessuna lettura ricompaia dopo essere sparita.
+* **Barra coerente in corsia box:** con l'auto in corsia la prima sosta della
+  barra è quella in corso (posizione attuale, stessi litri del riquadro),
+  non più quella pianificata più avanti (`StintPlanner.plan(boxNow:)`).
+  Verificato sull'emulatore col replay: "P 64L" sulla ruota e "64 L" nel box.
+
+## Selettore di vista (2026-11-27)
+
+Il tasto a icona per cambiare vista non si capiva: mostrava l'icona della vista
+*di destinazione* e nominava le viste per dispositivo. Sostituito da
+`ViewModeSelector`, un interruttore `[ LAPS | DELTA ]` con la vista attiva in
+blu, centrato fra EXIT e SETTINGS. A ogni cambio (selettore o doppio tocco)
+compare per 1,5 s il banner "LAPS VIEW"/"DELTA VIEW", che non sostituisce un
+"BOX THIS LAP" mostrato da meno di 5 s. Nel codice i valori restano
+`DashboardViewMode.tablet`/`smartphone` (= LAPS/DELTA). Pagine da sfogliare
+scartate dall'utente. Test: `test/view_mode_selector_test.dart`.
+
+Configurazione di prova sull'emulatore: Le Mans, 7 giri, tempo target 27'45",
+IP PS 192.168.1.8.
+
 ## Cosa resta
+
+### Portrait (fatto, 2026-11-27)
+
+`PortraitDashboard` dispone gli stessi box due per riga, con le gomme a tutta
+larghezza; in modalità tablet aggiunge la tabella giri sotto. Il landscape usa
+ancora il codice di prima, intatto. `DeltaBox` ha ora un `FittedBox` su valore
+ed etichetta: identico quando c'è spazio, si riduce invece di strabordare
+(`test/portrait_dashboard_test.dart`).
+
+Orientamento: manifest `fullUser` (non `fullSensor`), così il blocco rotazione
+del telefono viene rispettato — su un supporto in auto il pilota deve poterlo
+fissare.
+
+Aperto: in modalità tablet su un **telefono** in portrait la tabella giri è
+stretta e tronca le colonne ("A…", "1:09…"). Su un tablet vero ci sta.
 
 ### Da validare in pista
 

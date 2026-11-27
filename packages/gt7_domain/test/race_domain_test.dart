@@ -21,7 +21,11 @@ void _runLap(
     race.recordDistance(lapMeters / steps);
     race.recordFuel(startFuel - (startFuel - fuelAtEnd) * i / steps);
     race.addOrUpdateLap(
-      RaceLap(lapNumber: lapNumber, fuel: race.currentFuelLevel, position: position),
+      RaceLap(
+        lapNumber: lapNumber,
+        fuel: race.currentFuelLevel,
+        position: position,
+      ),
     );
   }
   race.addOrUpdateLap(
@@ -49,16 +53,19 @@ void main() {
   });
 
   group('RaceOdometer', () {
-    test('derives track length from the first clean lap tracked end to end', () {
-      final odometer = RaceOdometer();
+    test(
+      'derives track length from the first clean lap tracked end to end',
+      () {
+        final odometer = RaceOdometer();
 
-      odometer.startLap(1);
-      odometer.addMeters(3000);
-      odometer.startLap(2);
+        odometer.startLap(1);
+        odometer.addMeters(3000);
+        odometer.startLap(2);
 
-      expect(odometer.trackLength, 3000);
-      expect(odometer.lapMeters, 0);
-    });
+        expect(odometer.trackLength, 3000);
+        expect(odometer.lapMeters, 0);
+      },
+    );
 
     test('ignores a lap joined midway, since its start offset is unknown', () {
       final odometer = RaceOdometer();
@@ -153,11 +160,7 @@ void main() {
       // Three thirsty laps, then two frugal ones: only the frugal pair should
       // remain in a two-lap window.
       for (final burn in <double>[10, 10, 10, 4, 4]) {
-        model.onLapStarted(
-          lapNumber: 0,
-          odometerMeters: odometer,
-          fuel: fuel,
-        );
+        model.onLapStarted(lapNumber: 0, odometerMeters: odometer, fuel: fuel);
         odometer += 2000;
         fuel -= burn;
         model.update(odometerMeters: odometer, fuel: fuel);
@@ -189,7 +192,73 @@ void main() {
       );
 
       expect(plan.rangeMeters, closeTo(6000, 1e-6));
+      // Lap 7's line is reached with only 1 km (a third of a lap) left: too
+      // close, so the stop is proposed one lap earlier.
+      expect(plan.nextPitLap, 6);
+      expect(plan.pitStops.first.lap, 6);
+    });
+
+    test('keeps the last reachable lap when half a lap is left there', () {
+      // 1 km into lap 6 with 7.5 km of range: the lap 7 line comes with 2.5 km
+      // (more than half a lap) still in the tank.
+      final plan = planner.plan(
+        raceType: RaceType.lapRace,
+        raceLaps: 20,
+        raceTimeMs: 0,
+        elapsedTimeMs: 0,
+        completedLaps: 5,
+        currentStintStartLap: 1,
+        trackLength: 3000,
+        lapMeters: 1000,
+        currentFuel: 37.5,
+        tankCapacity: 100,
+        fuelPerMeter: 30 / 6000,
+        avgLapTimeMs: 90000,
+      );
+
       expect(plan.nextPitLap, 7);
+    });
+
+    test('asks to box this lap when even its line comes too close', () {
+      // 2 km into lap 6 with 1.5 km of range: the lap 6 line is reached with
+      // 500 m to spare, the lap 7 line never.
+      final plan = planner.plan(
+        raceType: RaceType.lapRace,
+        raceLaps: 20,
+        raceTimeMs: 0,
+        elapsedTimeMs: 0,
+        completedLaps: 5,
+        currentStintStartLap: 1,
+        trackLength: 3000,
+        lapMeters: 2000,
+        currentFuel: 7.5,
+        tankCapacity: 100,
+        fuelPerMeter: 30 / 6000,
+        avgLapTimeMs: 90000,
+      );
+
+      expect(plan.nextPitLap, 6);
+    });
+
+    test('never proposes a later lap than the cap it is given', () {
+      final plan = planner.plan(
+        raceType: RaceType.lapRace,
+        raceLaps: 20,
+        raceTimeMs: 0,
+        elapsedTimeMs: 0,
+        completedLaps: 5,
+        currentStintStartLap: 1,
+        trackLength: 3000,
+        lapMeters: 1000,
+        currentFuel: 37.5,
+        tankCapacity: 100,
+        fuelPerMeter: 30 / 6000,
+        avgLapTimeMs: 90000,
+        latestFirstStopLap: 6,
+      );
+
+      expect(plan.nextPitLap, 6);
+      expect(plan.pitStops.first.lap, 6);
     });
 
     test('places the stop correctly when fuel runs out mid-lap', () {
@@ -331,12 +400,55 @@ void main() {
   });
 
   group('Race', () {
+    test('places the car by the game lap counter when joining mid-race', () {
+      // The app connects during lap 2 of 7 (restart, reconnection): lap 2 is
+      // seen only for its last 500 m, laps 3 and 4 in full.
+      final race = Race(RaceType.lapRace, 7, 0)..tankCapacity = 100;
+      race.recordFuel(70);
+      _runLap(race, lapNumber: 2, lapMeters: 500, fuelAtEnd: 68, lapTimeMs: 0);
+      _runLap(
+        race,
+        lapNumber: 3,
+        lapMeters: 3000,
+        fuelAtEnd: 56,
+        lapTimeMs: 90000,
+      );
+      _runLap(
+        race,
+        lapNumber: 4,
+        lapMeters: 3000,
+        fuelAtEnd: 44,
+        lapTimeMs: 90000,
+      );
+      race.addOrUpdateLap(RaceLap(lapNumber: 5, fuel: 44));
+      race.recordDistance(1000);
+      race.recordFuel(40);
+
+      // Only three laps were observed, but four are behind the car.
+      expect(race.completedLapCount, 3);
+      expect(race.plan.traveledMeters, closeTo(4 * 3000 + 1000, 1));
+      expect(race.plan.finishMeters, closeTo(7 * 3000, 1));
+      expect(race.plan.remainingMeters, closeTo(2 * 3000 + 2000, 1));
+    });
+
     test('derives track length and per-lap consumption from distance', () {
       final race = Race(RaceType.lapRace, 10, 900000)..tankCapacity = 100;
 
       race.recordFuel(100);
-      _runLap(race, lapNumber: 1, lapMeters: 3000, fuelAtEnd: 90, lapTimeMs: 90000);
-      _runLap(race, lapNumber: 2, lapMeters: 3000, fuelAtEnd: 80, lapTimeMs: 92000);
+      _runLap(
+        race,
+        lapNumber: 1,
+        lapMeters: 3000,
+        fuelAtEnd: 90,
+        lapTimeMs: 90000,
+      );
+      _runLap(
+        race,
+        lapNumber: 2,
+        lapMeters: 3000,
+        fuelAtEnd: 80,
+        lapTimeMs: 92000,
+      );
 
       expect(race.trackLength, closeTo(3000, 1));
       expect(race.avgConsumptionPerLap, closeTo(10, 0.1));
@@ -394,11 +506,13 @@ void main() {
         );
       }
 
-      // 5 laps done, 50 l left, 10 l per 3 km lap: 15 km of range from the line.
+      // 5 laps done, 50 l left, 10 l per 3 km lap: 15 km of range from the
+      // line, so the tank is empty exactly on the lap 10 line. Arriving dry is
+      // the risk the reserve rule avoids: the stop moves to lap 9.
       race.addOrUpdateLap(RaceLap(lapNumber: 6, fuel: 50));
 
       expect(race.completedLapCount, 5);
-      expect(race.nextPitLap, 10);
+      expect(race.nextPitLap, 9);
       expect(race.remainingStops, greaterThan(0));
     });
 
@@ -456,8 +570,20 @@ void main() {
       final race = Race(RaceType.lapRace, 10, 900000)..tankCapacity = 100;
 
       race.recordFuel(100);
-      _runLap(race, lapNumber: 1, lapMeters: 3000, fuelAtEnd: 100, lapTimeMs: 90000);
-      _runLap(race, lapNumber: 2, lapMeters: 3000, fuelAtEnd: 100, lapTimeMs: 92000);
+      _runLap(
+        race,
+        lapNumber: 1,
+        lapMeters: 3000,
+        fuelAtEnd: 100,
+        lapTimeMs: 90000,
+      );
+      _runLap(
+        race,
+        lapNumber: 2,
+        lapMeters: 3000,
+        fuelAtEnd: 100,
+        lapTimeMs: 92000,
+      );
 
       expect(race.avgConsumptionPerLap, 0);
       expect(race.predictedStints, isEmpty);

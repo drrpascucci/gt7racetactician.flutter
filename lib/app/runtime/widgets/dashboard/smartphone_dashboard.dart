@@ -48,7 +48,7 @@ class SmartphoneDashboard extends StatelessWidget {
               Expanded(
                 child: CurrentLapBox(
                   currentLap: race.currentLapNumber,
-                  odometer: race.totalDistanceMeters,
+                  odometer: race.lapDistanceMeters,
                 ),
               ),
               const SizedBox(height: 5),
@@ -59,7 +59,7 @@ class SmartphoneDashboard extends StatelessWidget {
                   hasData: hasData,
                   currentLap: race.currentLapNumber,
                   isInPitLane: race.isInPitLane,
-                  suggestedFuel: race.suggestedFuel,
+                  refuelTargetLitres: race.refuelTargetLitres,
                   finishesWithoutStopping: race.finishesWithoutStopping,
                 ),
               ),
