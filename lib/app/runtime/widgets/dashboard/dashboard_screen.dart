@@ -306,7 +306,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                             currentLap:
                                                 widget.race.currentLapNumber,
                                             odometer:
-                                                widget.race.totalDistanceMeters,
+                                                widget.race.lapDistanceMeters,
                                           ),
                                         ),
                                         const SizedBox(width: 5),

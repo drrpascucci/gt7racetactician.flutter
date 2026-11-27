@@ -233,9 +233,20 @@ pacchetto perso. Giri da 13,3–13,7 km, un rifornimento a fine giro 3
   barra ha tolto altezza). Il bordo ora scala con il riquadro (8 dp sui
   riquadri normali) e il valore si riduce invece di essere tagliato
   (`test/tyre_tile_test.dart`).
-* **Contachilometri del box CURRENT LAP:** include i metri percorsi prima del
-  via (menu/replay a velocità costante). Non tocca strategia né barra, che
-  misurano dalla linea del giro 1. Da valutare.
+* **Contachilometri del box CURRENT LAP (corretto):** mostrava
+  `totalDistanceMeters`, cioè tutta la sessione compreso il rodaggio prima del
+  via. Ora mostra `lapDistanceMeters`, i metri del giro in corso
+  (`test/portrait_dashboard_test.dart`).
+
+## Seconda prova a Le Mans (2026-11-27)
+
+7 giri, target 27'45", cambiata al 100%. Registrazione
+`session_20261127_145446.gt7log`, 0 pacchetti persi. Consumo ~20 L/giro, una
+sosta a inizio giro 5 (box arancione con 35 L da aggiungere), arrivo con 10 L.
+
+* **NEXT STOP "L -1" (corretto):** quando il primo giro utile è già passato il
+  planner riporta `earliestPitLap = -1`; il box lo stampava. Ora la finestra
+  parte dal giro in corso ("L 4 - 5"), `test/fuel_stop_box_test.dart`.
 
 ## Selettore di vista (2026-11-27)
 

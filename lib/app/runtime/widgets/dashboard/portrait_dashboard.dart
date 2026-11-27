@@ -59,7 +59,7 @@ class PortraitDashboard extends StatelessWidget {
     final lapAndFuel = _pair(
       CurrentLapBox(
         currentLap: race.currentLapNumber,
-        odometer: race.totalDistanceMeters,
+        odometer: race.lapDistanceMeters,
       ),
       FuelLevelBox(fuelLevel: telemetry.fuelLevel),
     );

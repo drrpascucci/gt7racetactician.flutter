@@ -61,6 +61,57 @@ void main() {
     expect(find.text('TYRE TEMPS °'), findsOneWidget);
   });
 
+  testWidgets('CURRENT LAP shows the metres of this lap, not of the race', (
+    tester,
+  ) async {
+    final config = const AppConfig.defaults().copyWith(
+      viewMode: DashboardViewMode.smartphone,
+    );
+    // Le Mans, start of lap 5: 56 km driven, 1.25 km into the lap.
+    final race = RaceViewState(
+      config: config,
+      laps: const [],
+      predictedStints: const [],
+      currentLapNumber: 5,
+      completedLapCount: 4,
+      averageLapTimeMs: 0,
+      averageConsumptionPerLap: 0,
+      nextPitLap: -1,
+      predictedPitWindowStart: -1,
+      remainingStops: 0,
+      estimatedFuelToEnd: 0,
+      estimatedTotalTimeMs: 0,
+      distanceFromTargetMs: 0,
+      targetAvgLapTimeMs: 0,
+      lastUpdatedAt: DateTime(2026),
+      isInPitLane: false,
+      suggestedFuel: 0,
+      totalDistanceMeters: 56157,
+      lapDistanceMeters: 1250,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Align(
+            alignment: Alignment.topLeft,
+            child: SizedBox.fromSize(
+              size: portraitArea,
+              child: PortraitDashboard(
+                race: race,
+                telemetry: TelemetryViewState.empty(),
+                config: config,
+                connection: RuntimeConnectionState.idle(),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('1,250 m'), findsOneWidget);
+    expect(find.text('56,157 m'), findsNothing);
+  });
+
   group('DeltaBox', () {
     Future<Size> valueSize(WidgetTester tester, double width) async {
       await tester.pumpWidget(
