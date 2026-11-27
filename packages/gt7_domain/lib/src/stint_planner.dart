@@ -136,11 +136,23 @@ class StintPlan {
 
 /// Builds the pit strategy from distance-based fuel figures.
 class StintPlanner {
-  const StintPlanner({this.safetyMarginRatio = 0.02});
+  const StintPlanner({
+    this.safetyMarginRatio = 0.02,
+    this.refuelReserveLaps = 0.5,
+  });
 
-  /// Fraction of extra fuel added to every refuel suggestion to absorb
-  /// consumption spikes (traffic, a wetter track, a defensive lap).
+  /// Fraction of extra fuel added to [StintPlan.suggestedRefuelLitres] to
+  /// absorb consumption spikes (traffic, a wetter track, a defensive lap).
   final double safetyMarginRatio;
+
+  /// Laps of fuel left in the tank, at the flag or at the next stop, on top of
+  /// the expected consumption whenever a refuel total is proposed.
+  ///
+  /// A fixed share of the stint was too thin: at Le Mans 2% meant arriving with
+  /// 0.2 l, and with a consumption estimate built on fewer laps the car ran
+  /// dry before the flag. Half a lap absorbs that without loading a full lap
+  /// of extra weight.
+  final double refuelReserveLaps;
 
   StintPlan plan({
     required RaceType raceType,
@@ -204,6 +216,7 @@ class StintPlanner {
       metersAfter: remainingMeters,
       fuelPerMeter: fuelPerMeter,
       tankCapacity: tankCapacity,
+      trackLength: trackLength,
     );
 
     if (rangeMeters >= remainingMeters) {
@@ -310,16 +323,24 @@ class StintPlanner {
   }
 
   /// Litres to hold after a stop that leaves [metersAfter] to the flag.
+  ///
+  /// The distance is split evenly over the tanks it needs and each tank keeps
+  /// [refuelReserveLaps] in hand, capped at the tank size.
   double _fuelAfterStop({
     required double metersAfter,
     required double fuelPerMeter,
     required double tankCapacity,
+    required double trackLength,
   }) {
+    final reserveMeters = refuelReserveLaps * trackLength;
     final metersPerTank = tankCapacity / fuelPerMeter;
-    final tanksNeeded = max(1, (metersAfter / metersPerTank).ceil());
+    final usablePerTank = metersPerTank > reserveMeters
+        ? metersPerTank - reserveMeters
+        : metersPerTank;
+    final tanksNeeded = max(1, (metersAfter / usablePerTank).ceil());
     return min(
       tankCapacity,
-      metersAfter / tanksNeeded * fuelPerMeter * (1 + safetyMarginRatio),
+      (metersAfter / tanksNeeded + reserveMeters) * fuelPerMeter,
     );
   }
 
@@ -365,6 +386,7 @@ class StintPlanner {
         metersAfter: finishMeters - stopMeters,
         fuelPerMeter: fuelPerMeter,
         tankCapacity: tankCapacity,
+        trackLength: trackLength,
       );
 
       stops.add(

@@ -265,9 +265,19 @@ sosta a inizio giro 5 (box arancione con 35 L da aggiungere), arrivo con 10 L.
   registrazione (saltato se `recordings/` non c'è) e controlla: mai "-1",
   totale stabile durante il rifornimento e sufficiente fino al traguardo, una
   sola comparsa della lettura box.
+* **Giri dal contatore GT7:** il planner usava i giri *osservati*; se l'app si
+  collega a gara iniziata ne contava uno in meno (barra indietro di un giro,
+  74 L invece di 56 nel replay da metà gara). Ora `Race.lapsBehindCar`.
+* **Riserva di mezzo giro:** il margine del 2% lasciava 0,2 L al traguardo (e
+  con stime su meno giri si restava a secco). Ogni totale di rifornimento
+  (box e `P nnL` della barra) ora tiene `refuelReserveLaps = 0.5` giri in
+  più: 67 L nel replay, ~9 L all'arrivo.
+* **BOX THIS LAP soppresso in corsia box:** a Le Mans la corsia box taglia il
+  traguardo, il "giro della sosta" iniziava con l'auto già ai box e l'avviso
+  copriva i litri (`test/pit_alert_test.dart`).
 * **Aperto:** a metà giro 3 la finestra è passata per 1,5 s da "L 3 - 5" a
   "L 3 - 4": il carburante bastava *giusto* per il giro 5 e il dato oscilla sul
-  confine. Margine di sicurezza 2%: con 58 L si arrivava con 0,2 L.
+  confine. Anche il banner "N LAPS REMAINING" può comparire in corsia box.
 
 ## Selettore di vista (2026-11-27)
 

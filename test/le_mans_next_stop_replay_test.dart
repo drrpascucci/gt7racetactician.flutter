@@ -57,8 +57,10 @@ void main() {
           .first
           .fuel;
       final burnedToFlag = afterRefuel - trace.last.fuel;
-      expect(total, greaterThanOrEqualTo(burnedToFlag));
-      expect(total, lessThan(burnedToFlag + 8));
+      // Half a lap (~9.5 l at Le Mans) must be left at the flag, without
+      // loading anything like a full extra lap.
+      expect(total, greaterThanOrEqualTo(burnedToFlag + 5));
+      expect(total, lessThan(burnedToFlag + 14));
 
       // Box readout appears once, for the real stop only: no flicker in and
       // out of it, and not for the car standing still on track mid-lap 4.

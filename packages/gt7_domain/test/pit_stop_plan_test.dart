@@ -80,7 +80,7 @@ void main() {
   group('pit stops', () {
     test('a single stop lands on the last reachable lap line', () {
       // 20 l give 4 km from 15 km: dry at 19 km, so the stop is at the 18 km
-      // line. The last 6 km need 30 l plus the 2% margin.
+      // line. The last 6 km need 30 l plus half a lap (7.5 l) in reserve.
       final plan = lapRace(raceLaps: 8, completedLaps: 5, currentFuel: 20);
 
       expect(plan.pitStops, hasLength(1));
@@ -89,7 +89,7 @@ void main() {
       expect(stop.lap, 6);
       expect(stop.lap, plan.nextPitLap);
       expect(stop.raceMeters, closeTo(18000, 1e-6));
-      expect(stop.fuelAfterRefuelLitres, closeTo(6000 * 0.005 * 1.02, 1e-6));
+      expect(stop.fuelAfterRefuelLitres, closeTo(30 + 7.5, 1e-6));
     });
 
     test('a long race chains stops that are each reachable', () {
@@ -168,10 +168,11 @@ void main() {
 
   group('refuel total for a stop made now', () {
     test('covers the rest of the race from where the car is', () {
-      // Lap 5 of 7 just started, 3 laps of 3 km left at 5 l/km.
+      // Lap 5 of 7 just started, 3 laps of 3 km left at 5 l/km: 45 l plus
+      // half a lap (7.5 l) still in the tank at the flag.
       final plan = lapRace(raceLaps: 7, completedLaps: 4, currentFuel: 20);
 
-      expect(plan.refuelTargetLitres, closeTo(45 * 1.02, 1e-6));
+      expect(plan.refuelTargetLitres, closeTo(45 + 7.5, 1e-6));
     });
 
     test('does not depend on the fuel already on board', () {
@@ -182,10 +183,11 @@ void main() {
     });
 
     test('splits the distance evenly when more tanks are needed', () {
-      // 18 laps of 3 km = 270 l: three tanks of 90 l, not 100 + 100 + 70.
+      // 18 laps of 3 km = 270 l: three stints of 90 l (+7.5 l reserve each),
+      // not 100 + 100 + 70.
       final plan = lapRace(raceLaps: 20, completedLaps: 2, currentFuel: 10);
 
-      expect(plan.refuelTargetLitres, closeTo(90 * 1.02, 1e-6));
+      expect(plan.refuelTargetLitres, closeTo(90 + 7.5, 1e-6));
     });
 
     test('is unknown before the consumption is', () {

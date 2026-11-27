@@ -110,7 +110,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
         currentLap == pitLap &&
         _lastNotifiedPitLap != currentLap) {
       _lastNotifiedPitLap = currentLap;
-      _showPitAlert();
+      // Crossing the line inside the pit lane (Le Mans) starts the "pit lap"
+      // while the car is already stopping: the alert would only cover the
+      // refuel total. Marked as notified so it does not pop up on exit.
+      if (!widget.race.isInPitLane) {
+        _showPitAlert();
+      }
     }
   }
 
