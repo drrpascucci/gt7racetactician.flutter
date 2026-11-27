@@ -187,6 +187,51 @@ void main() {
       expect(p.finishesWithoutStopping, isTrue);
     });
 
+    test('D9: time up and not enough fuel for the last lap: box now', () {
+      // 2100 m to the flag, 3 l = 600 m on board.
+      final p = plan(
+        elapsedTimeMs: 1810000,
+        completedLaps: 18,
+        lapMeters: 900,
+        currentFuel: 3,
+      );
+      expect(p.finishMeters, closeTo(19 * trackLength, 1e-6));
+      expect(p.finishesWithoutStopping, isFalse);
+      expect(p.nextPitLap, 19);
+    });
+
+    StintPlan afterLine({required double lapTimeMs}) => planner.plan(
+      raceType: RaceType.timeRace,
+      raceLaps: 0,
+      raceTimeMs: 30 * 60 * 1000,
+      elapsedTimeMs: 1830000,
+      completedLaps: 19,
+      currentStintStartLap: 1,
+      trackLength: trackLength,
+      lapMeters: 600,
+      currentFuel: 3,
+      tankCapacity: 100,
+      fuelPerMeter: 0.005,
+      avgLapTimeMs: 97000,
+      currentLapTimeMs: lapTimeMs,
+    );
+
+    test('a lap started with the clock run out is the cool-down lap', () {
+      // Lap 20 began at 1810 s, after the 30 minutes: the flag was the lap
+      // 19 line, nothing is left to plan.
+      final p = afterLine(lapTimeMs: 20000);
+      expect(p.remainingMeters, 0);
+      expect(p.finishMeters, closeTo(19 * trackLength, 1e-6));
+      expect(p.nextPitLap, -1);
+      expect(p.stints, isEmpty);
+    });
+
+    test('a lap started a second before time is up is still raced', () {
+      final p = afterLine(lapTimeMs: 31000);
+      expect(p.finishMeters, closeTo(20 * trackLength, 1e-6));
+      expect(p.remainingMeters, closeTo(trackLength - 600, 1e-6));
+    });
+
     test('D11: no lap time yet means no finish estimate', () {
       final p = plan(avgLapTimeMs: 0);
       expect(p.finishMeters, 0);

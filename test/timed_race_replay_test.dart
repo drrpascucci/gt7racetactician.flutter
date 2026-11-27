@@ -146,6 +146,23 @@ void _timedRaceReplay({
       expect(runs.last, finalLap);
     }, skip: skip);
 
+    test('after the flag the race is over', () {
+      // Only the lap after the flag: in a real time race the session ends
+      // there, while these captures go on because the real races were longer.
+      final after = replay.samples.where(
+        (s) =>
+            s.lap == finalLap + 1 &&
+            s.packetId > flagPacket + 120 &&
+            s.trackLength > 0,
+      );
+      expect(after, isNotEmpty, reason: 'capture ends at the flag');
+      for (final s in after) {
+        expect(s.remainingMeters, 0, reason: 'at $s');
+        expect(s.finalLap, finalLap, reason: 'at $s');
+        expect(s.nextPitLap, -1, reason: 'at $s');
+      }
+    }, skip: skip);
+
     test('the pit loss is measured on the stop itself', () {
       final measured = replay.samples.last.pitStopTimeMs;
       expect(measured, greaterThan(45000));
@@ -162,6 +179,8 @@ class _Sample {
     this.finishMeters,
     this.trackLength,
     this.pitStopTimeMs,
+    this.remainingMeters,
+    this.nextPitLap,
   );
 
   final int packetId;
@@ -170,6 +189,8 @@ class _Sample {
   final double finishMeters;
   final double trackLength;
   final double pitStopTimeMs;
+  final double remainingMeters;
+  final int nextPitLap;
 
   int get finalLap =>
       trackLength > 0 ? (finishMeters / trackLength).round() : 0;
@@ -242,6 +263,8 @@ _Replay _replay(
         race.plan.finishMeters,
         race.trackLength,
         race.pitStopTimeMs,
+        race.plan.remainingMeters,
+        race.plan.nextPitLap,
       ),
     );
   }

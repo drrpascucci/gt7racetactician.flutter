@@ -147,6 +147,9 @@ void main() {
       final first = plan.pitStops.first;
       expect(first.raceMeters, closeTo(plan.traveledMeters, 1e-6));
       expect(first.lap, 4);
+      // The driver is on lap 5: NEXT STOP must read BOX, not a lap already
+      // behind the car.
+      expect(plan.nextPitLap, 5);
     });
 
     test('time races estimate the flag from the average lap', () {

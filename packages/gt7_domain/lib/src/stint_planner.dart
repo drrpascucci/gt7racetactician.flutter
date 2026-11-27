@@ -212,8 +212,21 @@ class StintPlanner {
       minFinalLapHolds: minFinalLapHolds,
     );
 
-    var remainingMeters = remainingFor(0);
+    // A time race is over once a lap starts with the clock already run out:
+    // the car crossed the flag and is on its cool-down lap.
+    final lapStartedAtMs =
+        elapsedTimeMs -
+        (currentLapTimeMs ??
+            min(lapMeters / trackLength, 1.0) * max(0.0, avgLapTimeMs));
+    final timeRaceOver =
+        raceType == RaceType.timeRace &&
+        raceTimeMs > 0 &&
+        avgLapTimeMs > 0 &&
+        lapStartedAtMs >= raceTimeMs;
+
+    var remainingMeters = timeRaceOver ? 0.0 : remainingFor(0);
     if (raceType == RaceType.timeRace &&
+        !timeRaceOver &&
         pitStopTimeMs > 0 &&
         fuelPerMeter > 0 &&
         tankCapacity > 0) {
@@ -248,9 +261,12 @@ class StintPlanner {
     final finishKnown = raceType == RaceType.lapRace
         ? raceLaps > 0
         : raceTimeMs > 0 && avgLapTimeMs > 0;
-    final finishMeters = finishKnown
-        ? traveledMeters + max(0.0, remainingMeters)
-        : 0.0;
+    // After a time race flag the finish stays on the line just crossed.
+    final finishMeters = !finishKnown
+        ? 0.0
+        : timeRaceOver
+        ? completedLaps * trackLength
+        : traveledMeters + max(0.0, remainingMeters);
 
     if (remainingMeters <= 0 || fuelPerMeter <= 0 || tankCapacity <= 0) {
       // No fuel strategy yet (or any more), but the race length is known and
@@ -407,11 +423,13 @@ class StintPlanner {
     // reserve in hand is not pushed a lap earlier by rounding.
     final tolerance = trackLength * 1e-6;
     final reserve = pitLineReserveLaps * trackLength;
-    final reachable = ((position + rangeMeters + tolerance) / trackLength)
-        .floor();
     final safe = ((position + rangeMeters - reserve + tolerance) / trackLength)
         .floor();
-    var lap = safe >= currentLap ? safe : min(reachable, currentLap);
+    // Too little fuel for the reserve at the next line: box on the lap in
+    // progress. Even a car that cannot reach that line pits this lap, the
+    // only stop still possible (a lap number already behind the car would
+    // mean nothing to the driver).
+    var lap = safe >= currentLap ? safe : currentLap;
     if (latestLap != null && latestLap >= currentLap && latestLap < lap) {
       lap = latestLap;
     }
@@ -484,13 +502,15 @@ class StintPlanner {
         // and its load is the refuel total shown in the box.
         stopMeters = position;
         lap = (position / trackLength).floor();
-      } else if (stopMeters <= position) {
+      } else if (stopMeters <= position ||
+          (stops.isEmpty && stopMeters > position + range)) {
         if (stops.isNotEmpty) {
           // A full load does not cover a single lap: no sensible plan exists.
           break;
         }
         // The next lap line is out of reach: the driver must box right away.
         stopMeters = position;
+        lap = (position / trackLength).floor();
       }
 
       final litres = _fuelAfterStop(

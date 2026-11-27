@@ -109,6 +109,8 @@ valore segnaposto.
 
 ## 7. Ordine di lavoro proposto
 
+Step 1–5 fatti (vedi sotto); resta il 6.
+
 1. Orologio di gara da `packetId` (dominio + UI) e test D2/D3/R1.
 2. Traguardo sulla linea e giro medio senza soste (D1, D7, R2, R6).
 3. Tempo delle soste e iterazione (D5, D6).
@@ -140,6 +142,11 @@ valore segnaposto.
   - **Sosta in corso:** conta la perdita già subita, cioè il tempo passato in corsia meno il tempo che un giro in gara impiegherebbe sulla stessa distanza.
   - **Le Mans 1 come gara di 24'** (il tempo scade 10 s prima della linea del giro 7): giro 6 fino alla sosta, poi giro 7 per prudenza, poi giro 6 allo scadere. Mai meno del vero, nessun andirivieni.
   - Test: D4, D10, isteresi, frazione del giro a tempo.
+- **Step 5 fatto:**
+  - **Tempo scaduto:** il giro in corso è l'ultimo. STAY OUT se il carburante basta (D8), BOX se non basta (D9).
+  - **Dopo la bandiera** (un giro iniziato a tempo già scaduto) la gara è chiusa: nessuna distanza residua, nessuna sosta, traguardo fermo sulla linea appena tagliata. Il riquadro NEXT STOP mostra UPDATING, come dopo la bandiera di una gara a giri.
+  - **Correzione valida anche per le gare a giri:** con un'auto che non arriva nemmeno al traguardo del giro in corso, il giro di sosta proposto era quello precedente (il riquadro avrebbe mostrato "L 4" al giro 5). Ora è il giro in corso, quindi BOX.
+  - Replay: nel giro dopo la bandiera la gara risulta chiusa su tutte e tre le simulazioni.
 - **Attenzione al `pitLaneTime`:** il default di 30 s è troppo basso per Le Mans, dove una sosta con rifornimento costa circa 90 s. Finché non c'è una sosta misurata, la stima vale quanto il valore impostato.
 
 ## Limiti noti
