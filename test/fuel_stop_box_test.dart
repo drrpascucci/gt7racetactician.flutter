@@ -85,6 +85,27 @@ void main() {
     expect(find.text('L 7'), findsOneWidget);
   });
 
+  testWidgets('runs the open window from the current lap, never "L -1"', (
+    tester,
+  ) async {
+    // Le Mans, lap 4 of 7: the earliest useful pit lap is behind the car, so
+    // the planner reports start = -1 while the last reachable lap is 5.
+    await pump(
+      tester,
+      const FuelStopBox(
+        pitWindowStart: -1,
+        pitWindowEnd: 5,
+        hasData: true,
+        currentLap: 4,
+        isInPitLane: false,
+        suggestedFuel: 0,
+        finishesWithoutStopping: false,
+      ),
+    );
+
+    expect(find.text('L 4 - 5'), findsOneWidget);
+  });
+
   testWidgets('shows BOX and turns orange on the pit lap', (tester) async {
     await pump(
       tester,

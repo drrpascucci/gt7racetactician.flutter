@@ -32,7 +32,14 @@ class FuelStopBox extends StatelessWidget {
   Widget build(BuildContext context) {
     final isPitLap = hasData && pitWindowEnd > 0 && currentLap == pitWindowEnd;
     final suggestedFuelString = suggestedFuel.ceil().toStringAsFixed(0);
-    final pitWindow = pitWindowEnd  > pitWindowStart && pitWindowStart > 0 ? "$pitWindowStart - $pitWindowEnd" : "$pitWindowStart";
+    // The planner reports start = -1 once the window has already opened: from
+    // then on it runs from the lap being driven to the last reachable lap.
+    final windowStart = pitWindowStart > 0
+        ? (pitWindowStart > currentLap ? pitWindowStart : currentLap)
+        : currentLap;
+    final pitWindow = pitWindowEnd > windowStart && windowStart > 0
+        ? '$windowStart - $pitWindowEnd'
+        : '$pitWindowEnd';
     final lapText =
         isInPitLane && currentLap > 1
         ? suggestedFuelString
