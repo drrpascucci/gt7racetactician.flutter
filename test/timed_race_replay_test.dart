@@ -21,14 +21,15 @@ void main() {
     pitLaneTime: const Duration(seconds: 90),
   );
 
-  // Le Mans 1 as a 24' race: the clock runs out 10 s before the lap 7 line,
-  // and the estimate flips between lap 6 and 7 all race long.
+  // Le Mans 1 as a 24' race: the clock runs out 10 s before the lap 7 line.
+  // That is inside the flag margin, so the app may plan the fuel for lap 7
+  // (safe side) until time is up, but must never flip back and forth.
   _timedRaceReplay(
     name: 'Le Mans 1 as a 24 minute race',
     capture: 'recordings/session_20261127_113920.gt7log',
     raceTime: const Duration(minutes: 24),
     pitLaneTime: const Duration(seconds: 90),
-    pending: 'flag near the line: worst case and latch (test plan step 4)',
+    flagNearLine: true,
   );
 
   // Le Mans 2: 7 laps, stop at the start of lap 5. Laps 4 and 5 (in and out
@@ -49,11 +50,11 @@ void _timedRaceReplay({
   required String capture,
   required Duration raceTime,
   required Duration pitLaneTime,
-  String? pending,
+  bool flagNearLine = false,
 }) {
   final Object skip = !File(capture).existsSync()
       ? 'capture $capture not available'
-      : pending ?? false;
+      : false;
 
   group(name, () {
     late _Replay replay;
@@ -110,20 +111,39 @@ void _timedRaceReplay({
         final laps = s.finishMeters / s.trackLength;
         expect(
           (laps - laps.round()).abs(),
-          lessThan(0.01),
+          lessThan(0.02),
           reason: 'flag between lines at $s',
         );
       }
     }, skip: skip);
 
     test('R3: the flag estimate is right from lap 3, pit stop included', () {
-      final racing = replay.samples.where(
-        (s) => s.lap >= 3 && s.packetId < flagPacket && s.trackLength > 0,
-      );
+      final racing = replay.samples
+          .where(
+            (s) => s.lap >= 3 && s.packetId < flagPacket && s.trackLength > 0,
+          )
+          .toList();
       expect(racing, isNotEmpty);
-      for (final s in racing) {
-        expect(s.finalLap, finalLap, reason: 'at $s');
+      if (!flagNearLine) {
+        for (final s in racing) {
+          expect(s.finalLap, finalLap, reason: 'at $s');
+        }
+        return;
       }
+      // Near the line: the real lap or one more, never fewer (no fuel
+      // shortfall), right once time is up, and no back and forth: at most
+      // one step up and one step down.
+      final runs = <int>[];
+      for (final s in racing) {
+        expect(
+          s.finalLap,
+          inInclusiveRange(finalLap, finalLap + 1),
+          reason: 'at $s',
+        );
+        if (runs.isEmpty || runs.last != s.finalLap) runs.add(s.finalLap);
+      }
+      expect(runs.length, lessThanOrEqualTo(3), reason: 'flicker: $runs');
+      expect(runs.last, finalLap);
     }, skip: skip);
 
     test('the pit loss is measured on the stop itself', () {

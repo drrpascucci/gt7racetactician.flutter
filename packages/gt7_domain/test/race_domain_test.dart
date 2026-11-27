@@ -335,7 +335,7 @@ void main() {
     });
 
     test('estimates remaining laps from lap time in a timed race', () {
-      // 20 minutes left at 2'01" a lap: time runs out during the 10th lap
+      // 20 minutes left at 2'13" a lap: time runs out early in the 10th lap
       // from here, so 10 more laps of 3 km.
       final plan = planner.plan(
         raceType: RaceType.timeRace,
@@ -349,7 +349,7 @@ void main() {
         currentFuel: 100,
         tankCapacity: 100,
         fuelPerMeter: 0.005,
-        avgLapTimeMs: 121000,
+        avgLapTimeMs: 133000,
       );
 
       expect(plan.remainingMeters, closeTo(30000, 1e-6));

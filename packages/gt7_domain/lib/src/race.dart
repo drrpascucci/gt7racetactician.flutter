@@ -59,8 +59,35 @@ class Race {
   /// crosses the line marks both laps.
   final Set<int> pitLaps = <int>{};
 
-  /// Race clock when the car entered the pit lane.
+  /// Race clock and odometer when the car entered the pit lane.
   double _pitEntryClockMs = 0;
+  double _pitEntryMeters = 0;
+
+  /// Running time of the lap in progress, or null on a lap with a pit stop,
+  /// where the time says nothing about how far round the car is.
+  double? get _currentLapTimeForProjection {
+    if (laps.isEmpty) {
+      return null;
+    }
+    final lap = laps.last;
+    if (lap.complete || lap.lapNumber < 1 || pitLaps.contains(lap.lapNumber)) {
+      return null;
+    }
+    return lap.lapTimeMs;
+  }
+
+  /// Time lost so far on the stop under way: the time spent in the lane
+  /// minus what a racing lap would have taken over the same distance.
+  double get _pitLossSoFarMs {
+    if (!isInPitLane || trackLength <= 0) {
+      return 0;
+    }
+    final spent = raceClockMs - _pitEntryClockMs;
+    final meters = odometer.totalMeters - _pitEntryMeters;
+    final racing = meters / trackLength * avgLapTimeMs();
+    return max(0.0, spent - racing);
+  }
+
   int _lastEventLap = -1;
   int _lastEventPosition = -1;
   double _lastEventFuel = -1;
@@ -127,6 +154,12 @@ class Race {
   /// starts afresh.
   int? _latchedPitLap;
   String? _latchKey;
+
+  /// Latest flag lap estimated in a time race, and the lap it was set on.
+  /// Within a lap the estimate may only move later, which errs on the side
+  /// of fuel; on a new lap it moves earlier only past a hysteresis band.
+  int? _latchedFinalLap;
+  int? _finalLatchLap;
   bool _wasRefuelling = false;
 
   /// Number of times the plan has been rebuilt. Exposed for tests and
@@ -259,7 +292,15 @@ class Race {
     final key = '$lapsBehindCar:$lastRefuelLap';
     final plan = _plan(
       latestFirstStopLap: key == _latchKey ? _latchedPitLap : null,
+      minFinalLap: _latchedFinalLap,
+      minFinalLapHolds: _finalLatchLap == lapsBehindCar,
     );
+    if (raceType == RaceType.timeRace &&
+        plan.finishMeters > 0 &&
+        trackLength > 0) {
+      _finalLatchLap = lapsBehindCar;
+      _latchedFinalLap = (plan.finishMeters / trackLength).round();
+    }
     final latched = _latchedPitLap;
     if (plan.nextPitLap > 0 &&
         (key != _latchKey || latched == null || plan.nextPitLap < latched)) {
@@ -269,7 +310,11 @@ class Race {
     return plan;
   }
 
-  StintPlan _plan({int? latestFirstStopLap}) {
+  StintPlan _plan({
+    int? latestFirstStopLap,
+    int? minFinalLap,
+    bool minFinalLapHolds = true,
+  }) {
     return _planner.plan(
       raceType: raceType,
       raceLaps: raceLaps,
@@ -284,10 +329,11 @@ class Race {
       fuelPerMeter: fuelPerMeter,
       avgLapTimeMs: avgLapTimeMs(),
       pitStopTimeMs: pitStopTimeMs,
-      stopUnderWayMs: isInPitLane
-          ? max(0.0, raceClockMs - _pitEntryClockMs)
-          : 0,
+      stopUnderWayMs: _pitLossSoFarMs,
+      currentLapTimeMs: _currentLapTimeForProjection,
       latestFirstStopLap: latestFirstStopLap,
+      minFinalLap: minFinalLap,
+      minFinalLapHolds: minFinalLapHolds,
       boxNow: isInPitLane,
     );
   }
@@ -590,6 +636,8 @@ class Race {
     _wasRefuelling = false;
     _latchedPitLap = null;
     _latchKey = null;
+    _latchedFinalLap = null;
+    _finalLatchLap = null;
     _invalidatePlan();
   }
 
@@ -604,6 +652,7 @@ class Race {
     }
     if (isInPit && !isInPitLane) {
       _pitEntryClockMs = raceClockMs;
+      _pitEntryMeters = odometer.totalMeters;
     }
     isInPitLane = isInPit;
     if (isInPit) {

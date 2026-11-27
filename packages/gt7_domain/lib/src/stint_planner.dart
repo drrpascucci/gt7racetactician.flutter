@@ -140,6 +140,7 @@ class StintPlanner {
     this.safetyMarginRatio = 0.02,
     this.refuelReserveLaps = 0.5,
     this.pitLineReserveLaps = 0.5,
+    this.flagMarginLaps = 0.05,
   });
 
   /// Fraction of extra fuel added to [StintPlan.suggestedRefuelLitres] to
@@ -163,6 +164,15 @@ class StintPlanner {
   /// laps, because the fuel reading wobbles around the boundary.
   final double pitLineReserveLaps;
 
+  /// In a time race, laps before a line within which the clock running out
+  /// still counts the lap after it.
+  ///
+  /// The projection rests on an average lap: when time is due to expire just
+  /// before a line, a slightly quicker lap crosses it in time and the race
+  /// runs one lap more. Planning the fuel for that lap is the safe side, and
+  /// it keeps the estimate from flipping between two laps all race long.
+  final double flagMarginLaps;
+
   StintPlan plan({
     required RaceType raceType,
     required int raceLaps,
@@ -178,6 +188,9 @@ class StintPlanner {
     required double avgLapTimeMs,
     double pitStopTimeMs = 0,
     double stopUnderWayMs = 0,
+    double? currentLapTimeMs,
+    int? minFinalLap,
+    bool minFinalLapHolds = true,
     int? latestFirstStopLap,
     bool boxNow = false,
   }) {
@@ -194,6 +207,9 @@ class StintPlanner {
       trackLength: trackLength,
       lapMeters: lapMeters,
       avgLapTimeMs: avgLapTimeMs,
+      currentLapTimeMs: currentLapTimeMs,
+      minFinalLap: minFinalLap,
+      minFinalLapHolds: minFinalLapHolds,
     );
 
     var remainingMeters = remainingFor(0);
@@ -509,6 +525,9 @@ class StintPlanner {
     required double trackLength,
     required double lapMeters,
     required double avgLapTimeMs,
+    double? currentLapTimeMs,
+    int? minFinalLap,
+    bool minFinalLapHolds = true,
   }) {
     if (raceType == RaceType.timeRace) {
       if (avgLapTimeMs <= 0 || raceTimeMs <= 0) {
@@ -516,12 +535,38 @@ class StintPlanner {
       }
       // A time race ends at the first line crossed after the clock runs out:
       // project where the car is when time expires, then go on to the next
-      // line. Landing exactly on a line still counts one more lap, the safe
-      // side for fuel. Once time is up, the lap in progress is the last.
-      final remainingTimeMs = max(0.0, raceTimeMs - elapsedTimeMs);
-      final lapFraction = min(lapMeters / trackLength, 0.999);
+      // line. Expiring within [flagMarginLaps] of a line counts the lap after
+      // it, the safe side for fuel. Once time is up, the lap in progress is
+      // the last.
+      final remainingTimeMs = raceTimeMs - elapsedTimeMs;
+      if (remainingTimeMs <= 0) {
+        return trackLength - min(lapMeters, trackLength);
+      }
+      // How far round the lap the car is, in laps. By time when it is known:
+      // a lap is not run at an even pace (Le Mans has long straights and slow
+      // chicanes), so the share of metres drifts against the share of time
+      // and the projection would wobble through the lap. By time the
+      // projection only moves when the average does, at the line.
+      final lapFraction = min(
+        currentLapTimeMs != null
+            ? currentLapTimeMs / avgLapTimeMs
+            : lapMeters / trackLength,
+        0.999,
+      );
       final lapsAtExpiry = lapFraction + remainingTimeMs / avgLapTimeMs;
-      final finalLap = completedLaps + lapsAtExpiry.floor() + 1;
+      var finalLap =
+          completedLaps + (lapsAtExpiry + flagMarginLaps).floor() + 1;
+      // Hysteresis (see Race): within a lap the flag may only move later;
+      // across laps it moves earlier only once the expiry is clear of the
+      // line by twice the margin. An estimate jittering around a boundary
+      // must not change the plan back and forth.
+      if (minFinalLap != null && minFinalLap > finalLap) {
+        final sticky =
+            completedLaps + (lapsAtExpiry + 2 * flagMarginLaps).floor() + 1;
+        if (minFinalLapHolds || sticky >= minFinalLap) {
+          finalLap = minFinalLap;
+        }
+      }
       return (finalLap - completedLaps) * trackLength - lapMeters;
     }
 

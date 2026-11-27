@@ -112,6 +112,25 @@ La sosta proposta è l'ultimo giro il cui traguardo si raggiunge con almeno
 mezzo giro di carburante; dentro un giro può solo anticipare, mai posticipare
 (evita lo sfarfallio quando il carburante è al limite).
 
+## Gare a tempo
+
+La gara finisce al primo traguardo tagliato dopo lo scadere del tempo. Vedi
+`docs/timed_race_test_plan.md`.
+
+- **Orologio di gara:** `Race.raceClockMs` è la somma dei tempi giro, giro in
+  corso compreso, tutti da `packetId`. Non usare l'orologio del telefono.
+- **Giro finale stimato:** si proietta dal tempo del giro in corso, dove il
+  giro è senza sosta, e cade sempre su una linea.
+- **Margine:** se il tempo scade entro 0,05 giri da una linea, si pianifica il
+  giro dopo (`flagMarginLaps`).
+- **Blocco anti-oscillazione:** dentro un giro la stima può solo crescere.
+  Al giro nuovo può scendere solo oltre il doppio del margine.
+- **Tempo delle soste:** ogni sosta futura toglie tempo (`pitStopTimeMs`):
+  misurato sull'ultima sosta, altrimenti `pitLaneTime` della configurazione.
+  A Le Mans una sosta con rifornimento costa circa 90 s, contro i 30 s di
+  default.
+- **Giro medio:** esclude i giri con sosta (`Race.pitLaps`).
+
 ## Comandi
 
 ```powershell

@@ -133,6 +133,13 @@ valore segnaposto.
   - **Le Mans 1 come gara di 25':** bandiera a fine giro 7, stima giusta dal giro 2.
   - **Le Mans 2 come gara di 20':** bandiera a fine giro 5, quello della sosta, stima giusta dal giro 2.
   - **Le Mans 1 come gara di 24':** il tempo scade 10 s prima del traguardo del giro 7 e la stima oscilla fra 6 e 7. Il test è saltato fino allo step 4.
+- **Step 4 fatto:**
+  - **Margine sul traguardo** (`flagMarginLaps` = 0,05 giri, circa 12 s a Le Mans): se il tempo scade così vicino a una linea, si pianifica il giro dopo. 0,15 giri era troppo: nella seconda gara a 20' prevedeva un giro in più per tutta la gara.
+  - **Blocco anti-oscillazione:** dentro un giro la bandiera può solo spostarsi più avanti. Al giro nuovo può tornare indietro solo se lo scadere è lontano dalla linea più del doppio del margine.
+  - **Posizione nel giro misurata col tempo** sui giri senza sosta: a Le Mans la quota di metri percorsi non segue la quota di tempo (rettilinei e chicane) e faceva oscillare la stima dentro il giro. Sui giri con sosta resta la posizione in metri.
+  - **Sosta in corso:** conta la perdita già subita, cioè il tempo passato in corsia meno il tempo che un giro in gara impiegherebbe sulla stessa distanza.
+  - **Le Mans 1 come gara di 24'** (il tempo scade 10 s prima della linea del giro 7): giro 6 fino alla sosta, poi giro 7 per prudenza, poi giro 6 allo scadere. Mai meno del vero, nessun andirivieni.
+  - Test: D4, D10, isteresi, frazione del giro a tempo.
 - **Attenzione al `pitLaneTime`:** il default di 30 s è troppo basso per Le Mans, dove una sosta con rifornimento costa circa 90 s. Finché non c'è una sosta misurata, la stima vale quanto il valore impostato.
 
 ## Limiti noti
