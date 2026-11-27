@@ -188,7 +188,85 @@ dell'ultimo commit: fallivano già identici. **Non correlati alla strategia.**
 
 ---
 
+## Barra di avanzamento gara (2026-11-27)
+
+Richiesta esplicita dell'utente, quindi eccezione concordata alla regola
+sull'aspetto: una barra a tutta larghezza che rappresenta l'intera gara.
+
+| Domanda | Scelta | Motivo |
+| --- | --- | --- |
+| Dove | Sotto la dashboard in landscape, a destra in portrait | Richiesta utente; il portrait è stato sbloccato (`main.dart`, manifest `fullUser`) |
+| Quali soste | Tutte quelle previste | Richiesta utente |
+| Posizione della sosta | Linea del traguardo dell'ultimo giro raggiungibile | È lì che il pilota entra davvero ai box |
+| Litri mostrati | Carburante da avere **dopo** il rifornimento | Richiesta utente ("P 30L") |
+
+Calcolo in `StintPlanner._planPitStops`: si avanza sosta per sosta; ogni
+carico divide in parti uguali la distanza residua sui serbatoi che servono,
+con il margine del 2%. Allineare ogni sosta alla linea del giro (invece che al
+punto in cui il serbatoio si svuota) sposta correttamente le soste successive.
+
+**Differenza voluta con `NEXT STOP`:** il box mostra in pit lane
+`suggestedRefuelLitres` (litri da *aggiungere*, calcolati dal punto di secco),
+la barra i litri *totali* dopo la sosta. Possono differire di qualche litro.
+
+`StintPlan` ora riporta `traveledMeters`/`finishMeters` anche quando i consumi
+non sono ancora noti, così la barra mostra la gara appena c'è la lunghezza
+pista.
+
+Test: `packages/gt7_domain/test/pit_stop_plan_test.dart`,
+`test/race_progress_bar_test.dart`. Verificato sull'emulatore con
+`high_speedring_2` riprodotto attraverso il relay.
+
+## Prima prova in pista (2026-11-27, Le Mans, 7 giri)
+
+Registrata in `recordings/session_20261127_113920.gt7log` via relay, nessun
+pacchetto perso. Giri da 13,3–13,7 km, un rifornimento a fine giro 3
+(36,2 → 88,9 L, a 43 m dal traguardo), arrivo 2° con 9,7 L.
+
+* **Consumi, soste, barra:** corretti dal vivo. Dopo il giro 1 la barra
+  mostrava `P 36L` a fine giro 5 (finestra L 2-5); dopo la sosta "STAY OUT".
+* **Giri rimanenti sbagliati (corretto):** `RaceViewState.remainingLaps`
+  usava `config.targetLaps` (10) invece dei giri di GT7 (7). Ora usa
+  `raceLaps`, con fallback sulle impostazioni (`test/remaining_laps_test.dart`).
+* **Temperature gomme illeggibili (corretto):** in modalità tablet su telefono
+  i riquadri sono alti ~30 dp e il bordo fisso da 8 dp copriva i numeri (la
+  barra ha tolto altezza). Il bordo ora scala con il riquadro (8 dp sui
+  riquadri normali) e il valore si riduce invece di essere tagliato
+  (`test/tyre_tile_test.dart`).
+* **Contachilometri del box CURRENT LAP:** include i metri percorsi prima del
+  via (menu/replay a velocità costante). Non tocca strategia né barra, che
+  misurano dalla linea del giro 1. Da valutare.
+
+## Selettore di vista (2026-11-27)
+
+Il tasto a icona per cambiare vista non si capiva: mostrava l'icona della vista
+*di destinazione* e nominava le viste per dispositivo. Sostituito da
+`ViewModeSelector`, un interruttore `[ LAPS | DELTA ]` con la vista attiva in
+blu, centrato fra EXIT e SETTINGS. A ogni cambio (selettore o doppio tocco)
+compare per 1,5 s il banner "LAPS VIEW"/"DELTA VIEW", che non sostituisce un
+"BOX THIS LAP" mostrato da meno di 5 s. Nel codice i valori restano
+`DashboardViewMode.tablet`/`smartphone` (= LAPS/DELTA). Pagine da sfogliare
+scartate dall'utente. Test: `test/view_mode_selector_test.dart`.
+
+Configurazione di prova sull'emulatore: Le Mans, 7 giri, tempo target 27'45",
+IP PS 192.168.1.8.
+
 ## Cosa resta
+
+### Portrait (fatto, 2026-11-27)
+
+`PortraitDashboard` dispone gli stessi box due per riga, con le gomme a tutta
+larghezza; in modalità tablet aggiunge la tabella giri sotto. Il landscape usa
+ancora il codice di prima, intatto. `DeltaBox` ha ora un `FittedBox` su valore
+ed etichetta: identico quando c'è spazio, si riduce invece di strabordare
+(`test/portrait_dashboard_test.dart`).
+
+Orientamento: manifest `fullUser` (non `fullSensor`), così il blocco rotazione
+del telefono viene rispettato — su un supporto in auto il pilota deve poterlo
+fissare.
+
+Aperto: in modalità tablet su un **telefono** in portrait la tabella giri è
+stretta e tronca le colonne ("A…", "1:09…"). Su un tablet vero ci sta.
 
 ### Da validare in pista
 

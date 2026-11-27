@@ -27,7 +27,8 @@ class DashboardStatusBar extends StatelessWidget {
     };
 
     final packageInfo = UiConstants.packageInfo;
-    final versionText = 'Ver: ${packageInfo.version} Build ${packageInfo.buildNumber} ';
+    final versionText =
+        'Ver: ${packageInfo.version} Build ${packageInfo.buildNumber} ';
 
     return Container(
       height: 30,
@@ -35,34 +36,40 @@ class DashboardStatusBar extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 8),
       child: Row(
         children: [
-          Text(
-            'Pkt: ${telemetry.packet?.packetId ?? 0}  |',
-            style: const TextStyle(color: Color(0xFF888888), fontSize: 12),
-          ),
-          const SizedBox(width: 4),
-          Text(
-            'IP: ${connection.playstationAddress?.address ?? "--"}',
-            style: const TextStyle(color: Color(0xFF64B5F6), fontSize: 12),
-          ),
-          const SizedBox(width: 4),
-          const Text(
-            '|  Status:',
-            style: TextStyle(color: Color(0xFF888888), fontSize: 12),
-          ),
-          const SizedBox(width: 2),
-          Text(
-            statusText,
-            style: TextStyle(
-              color: connectionColor(context, phase),
-              fontSize: 12,
-              fontWeight: FontWeight.bold,
+          // One elastic run of text: identical when it fits, ends in "…"
+          // instead of overflowing when the bar is narrow.
+          Expanded(
+            child: Text.rich(
+              TextSpan(
+                style: const TextStyle(color: Color(0xFF888888), fontSize: 12),
+                children: [
+                  TextSpan(text: 'Pkt: ${telemetry.packet?.packetId ?? 0}  | '),
+                  TextSpan(
+                    text:
+                        'IP: ${connection.playstationAddress?.address ?? "--"}',
+                    style: const TextStyle(color: Color(0xFF64B5F6)),
+                  ),
+                  const TextSpan(text: ' |  Status: '),
+                  TextSpan(
+                    text: statusText,
+                    style: TextStyle(
+                      color: connectionColor(context, phase),
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ],
+              ),
+              key: const Key('status-bar-info'),
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.ellipsis,
             ),
           ),
-          const Spacer(),
+          const SizedBox(width: 8),
           Text(
             versionText,
             style: const TextStyle(color: Color(0xFF888888), fontSize: 12),
-          )
+          ),
         ],
       ),
     );

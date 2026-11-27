@@ -21,46 +21,35 @@ void main() {
       );
 
       expect(find.text('Enter IP or search for PlayStation'), findsOneWidget);
-      expect(find.text('Search PS'), findsOneWidget);
-      expect(find.text("Let's GO!"), findsOneWidget);
+      expect(find.text('SEARCH PS'), findsOneWidget);
+      expect(find.text("LET'S RACE!"), findsOneWidget);
       await _seedDashboardState(tester, controller);
 
       expect(tester.takeException(), isNull);
       final viewportHeight =
           tester.view.physicalSize.height / tester.view.devicePixelRatio;
-      final trackField = find.byWidgetPredicate(
-        (widget) =>
-            widget is TextField && widget.decoration?.labelText == 'Track name',
-      );
 
-      expect(find.text('GT7 Race Tactician'), findsOneWidget);
-      expect(find.textContaining('RPM'), findsOneWidget);
-      expect(find.text('START'), findsNothing);
-      expect(find.text('Reconnect'), findsNothing);
-      expect(find.text('Reset'), findsNothing);
-      expect(find.byTooltip('Start telemetry'), findsOneWidget);
-      expect(find.byTooltip('Reconnect'), findsOneWidget);
-      expect(find.byTooltip('Reset session'), findsOneWidget);
+      // Dashboard blocks.
+      expect(find.text('CURRENT LAP'), findsOneWidget);
+      expect(find.text('FUEL LEVEL'), findsOneWidget);
+      expect(find.text('NEXT STOP'), findsOneWidget);
+      expect(find.text('STOPS REMAINING'), findsOneWidget);
+      expect(find.text('TYRE TEMPS °'), findsOneWidget);
+      // Toolbar.
+      expect(find.text('EXIT'), findsOneWidget);
+      expect(find.text('LAPS'), findsOneWidget);
+      expect(find.text('DELTA'), findsOneWidget);
+      expect(find.text('SETTINGS'), findsOneWidget);
+      expect(find.text('START'), findsOneWidget);
       expect(find.textContaining('192.168.0.42'), findsOneWidget);
-      expect(find.text('Race settings'), findsNothing);
-      expect(find.text('Connection settings'), findsNothing);
+      expect(
+        tester.getRect(find.text('START')).bottom,
+        lessThanOrEqualTo(viewportHeight),
+      );
+      // Settings live on their own screen, not on the dashboard.
+      expect(find.text('Track name'), findsNothing);
       expect(find.text('Apply manual IP'), findsNothing);
-      expect(trackField, findsNothing);
-      expect(find.text('Strategy'), findsOneWidget);
-      expect(find.text('Last laps'), findsOneWidget);
-      expect(find.text('FL'), findsOneWidget);
-      expect(
-        tester.getRect(find.byTooltip('Start telemetry')).bottom,
-        lessThanOrEqualTo(viewportHeight),
-      );
-      expect(
-        tester.getRect(find.text('Last laps')).bottom,
-        lessThanOrEqualTo(viewportHeight),
-      );
-      expect(
-        tester.getRect(find.text('FL')).bottom,
-        lessThanOrEqualTo(viewportHeight),
-      );
+
       final openSettingsButton = tester.widget<ElevatedButton>(
         find.descendant(
           of: find.byTooltip('Open settings'),
@@ -71,24 +60,13 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Settings'), findsOneWidget);
-      expect(find.text('Session setup'), findsOneWidget);
-      await tester.scrollUntilVisible(
-        find.text('Race settings'),
-        300,
-        scrollable: find.byType(Scrollable).last,
-      );
-      expect(find.text('Race settings'), findsOneWidget);
-      await tester.scrollUntilVisible(
-        find.text('Connection settings'),
-        300,
-        scrollable: find.byType(Scrollable).last,
-      );
-      expect(find.text('Connection settings'), findsOneWidget);
+      expect(find.text('Race'), findsOneWidget);
+      expect(find.text('Session Replay'), findsOneWidget);
+      await tester.tap(find.text('Connection'));
+      await tester.pumpAndSettle();
       expect(find.text('Apply manual IP'), findsOneWidget);
-      expect(trackField, findsOneWidget);
 
-      controller.dispose();
-      await tester.pump();
+      await _finish(tester, controller);
     },
   );
 
@@ -102,142 +80,39 @@ void main() {
 
     expect(tester.takeException(), isNull);
 
-    expect(find.textContaining('RPM'), findsOneWidget);
-    expect(find.byTooltip('Start telemetry'), findsOneWidget);
-    expect(find.text('Strategy'), findsOneWidget);
-    expect(find.text('Last laps'), findsOneWidget);
-    expect(find.text('FL'), findsOneWidget);
+    expect(find.text('7350'), findsOneWidget); // RPM readout
+    expect(find.text('START'), findsOneWidget);
+    expect(find.text('CURRENT LAP'), findsOneWidget);
+    expect(find.text('NEXT STOP'), findsOneWidget);
+    expect(find.text('TYRE TEMPS °'), findsOneWidget);
+    expect(find.text('LAP'), findsOneWidget); // lap table header
 
-    controller.dispose();
-    await tester.pump();
+    await _finish(tester, controller);
   });
 
-  testWidgets('keeps tyre temps in a value-only 2x2 grid on narrow screens', (
+  testWidgets('keeps LEDs, RPM and controls visible on narrow widths', (
     tester,
   ) async {
     final controller = await _pumpDashboardShell(
       tester,
       physicalSize: const Size(720, 1800),
     );
+    final viewportHeight =
+        tester.view.physicalSize.height / tester.view.devicePixelRatio;
 
-    await tester.pumpAndSettle();
-
-    final fl = tester.getTopLeft(find.text('73.0°'));
-    final fr = tester.getTopLeft(find.text('74.0°'));
-    final rl = tester.getTopLeft(find.text('89.0°'));
-    final rr = tester.getTopLeft(find.text('90.0°'));
-
-    expect(fr.dx, greaterThan(fl.dx));
-    expect(rl.dy, greaterThan(fl.dy));
-    expect(rr.dx, greaterThan(rl.dx));
-    expect(rr.dy, greaterThan(fr.dy));
-    expect(find.text('FL'), findsOneWidget);
-    expect(find.text('FR'), findsOneWidget);
-    expect(find.text('RL'), findsOneWidget);
-    expect(find.text('RR'), findsOneWidget);
-    expect(find.text('MIN'), findsNothing);
-    expect(find.text('MAX'), findsNothing);
+    expect(find.byKey(const ValueKey('gt7-led-0')), findsOneWidget);
+    expect(find.byKey(const ValueKey('gt7-led-9')), findsOneWidget);
+    // The numeric RPM stays visible next to the LED bar.
+    expect(find.text('7350'), findsOneWidget);
+    expect(find.text('START'), findsOneWidget);
+    expect(find.byTooltip('Open settings'), findsOneWidget);
     expect(
-      find.byWidgetPredicate(
-        (widget) =>
-            widget is RichText &&
-            widget.text.toPlainText().contains('L 71.0°  H 77.0°'),
-      ),
-      findsNothing,
+      tester.getRect(find.text('START')).bottom,
+      lessThanOrEqualTo(viewportHeight),
     );
 
-    controller.dispose();
-    await tester.pump();
+    await _finish(tester, controller);
   });
-
-  testWidgets('hides tyre min/max entirely on very tight screens', (
-    tester,
-  ) async {
-    final controller = await _pumpDashboardShell(
-      tester,
-      physicalSize: const Size(560, 1800),
-    );
-
-    await tester.pumpAndSettle();
-
-    expect(find.text('FL'), findsOneWidget);
-    expect(find.text('FR'), findsOneWidget);
-    expect(find.text('RL'), findsOneWidget);
-    expect(find.text('RR'), findsOneWidget);
-    expect(find.text('MIN'), findsNothing);
-    expect(find.text('MAX'), findsNothing);
-    expect(find.text('73.0°'), findsOneWidget);
-    expect(
-      find.byWidgetPredicate(
-        (widget) =>
-            widget is RichText &&
-            widget.text.toPlainText().contains('L 71.0°  H 77.0°'),
-      ),
-      findsNothing,
-    );
-
-    controller.dispose();
-    await tester.pump();
-  });
-
-  testWidgets(
-    'compresses controls and hides numeric RPM before the LED bar on narrow widths',
-    (tester) async {
-      final controller = await _pumpDashboardShell(
-        tester,
-        physicalSize: const Size(720, 1800),
-      );
-      final viewportHeight =
-          tester.view.physicalSize.height / tester.view.devicePixelRatio;
-
-      expect(tester.takeException(), isNull);
-
-      expect(find.byKey(const ValueKey('gt7-led-0')), findsOneWidget);
-      expect(find.byKey(const ValueKey('gt7-led-9')), findsOneWidget);
-      expect(find.text('7350'), findsNothing);
-      expect(find.text('RPM'), findsNothing);
-      expect(find.text('START'), findsNothing);
-      expect(find.byTooltip('Start telemetry'), findsOneWidget);
-      expect(find.text('Reconnect'), findsNothing);
-      expect(find.byTooltip('Reconnect'), findsOneWidget);
-      expect(find.text('Reset'), findsNothing);
-      expect(find.byTooltip('Reset session'), findsOneWidget);
-      expect(find.text('Change PlayStation'), findsNothing);
-      expect(find.byTooltip('Change PlayStation'), findsOneWidget);
-      expect(find.text('Open settings'), findsNothing);
-      expect(find.byTooltip('Open settings'), findsOneWidget);
-      expect(find.textContaining('192.168.0.42'), findsNothing);
-      expect(find.textContaining('packets'), findsNothing);
-      expect(find.text('Speed'), findsNothing);
-      expect(find.text('Gear'), findsNothing);
-      expect(find.text('Position'), findsNothing);
-      expect(find.text('Recent laps first...'), findsNothing);
-      expect(find.text('2x2 live layout'), findsNothing);
-      expect(
-        find.byWidgetPredicate(
-          (widget) =>
-              widget is RichText &&
-              RegExp(r'\b4\s*/\s*12\b').hasMatch(widget.text.toPlainText()),
-        ),
-        findsNothing,
-      );
-      expect(
-        tester.getRect(find.byTooltip('Start telemetry')).bottom,
-        lessThanOrEqualTo(viewportHeight),
-      );
-      expect(
-        tester.getRect(find.text('Strategy')).bottom,
-        lessThanOrEqualTo(viewportHeight),
-      );
-      expect(
-        tester.getRect(find.text('Last laps')).bottom,
-        lessThanOrEqualTo(viewportHeight),
-      );
-
-      controller.dispose();
-      await tester.pump();
-    },
-  );
 
   testWidgets('compresses the lap table on narrow, short screens', (
     tester,
@@ -310,61 +185,19 @@ void main() {
       ],
     );
 
-    expect(find.text('Lap'), findsOneWidget);
-    expect(find.text('Pos'), findsOneWidget);
-    expect(find.text('Time'), findsOneWidget);
-    expect(find.text('Avg Δ'), findsOneWidget);
-    expect(find.text('Race Δ'), findsOneWidget);
-    expect(find.text('Fuel'), findsOneWidget);
+    // Headers are shown upper-case.
+    expect(find.text('LAP'), findsOneWidget);
+    expect(find.text('POS'), findsOneWidget);
+    expect(find.text('TIME'), findsOneWidget);
+    expect(find.text('AVG Δ'), findsOneWidget);
+    expect(find.text('RACE Δ'), findsOneWidget);
+    expect(find.text('FUEL'), findsOneWidget);
     expect(find.text('State'), findsNothing);
     expect(find.text('Info'), findsNothing);
     expect(find.text('7*'), findsOneWidget);
     expect(find.text('45'), findsOneWidget);
 
-    controller.dispose();
-    await tester.pump();
-  });
-
-  testWidgets('double-tap on main area toggles to smartphone mode', (
-    tester,
-  ) async {
-    final controller = await _pumpDashboardShell(
-      tester,
-      physicalSize: const Size(1440, 1800),
-    );
-
-    // Tablet mode default: lap table visible
-    expect(find.text('Last laps'), findsOneWidget);
-    expect(find.text('LAST'), findsNothing);
-    expect(find.text('DRIVER ASSIST'), findsOneWidget);
-
-    // Switch to smartphone mode via config (same effect as double-tap)
-    await controller.updateConfig(
-      controller.configService.config.copyWith(
-        viewMode: DashboardViewMode.smartphone,
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    expect(find.text('Last laps'), findsNothing);
-    expect(find.text('LAST'), findsOneWidget);
-    expect(find.text('AVG'), findsOneWidget);
-    expect(find.text('DRIVER ASSIST'), findsNothing);
-
-    // Switch back to tablet mode
-    await controller.updateConfig(
-      controller.configService.config.copyWith(
-        viewMode: DashboardViewMode.tablet,
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    expect(find.text('Last laps'), findsOneWidget);
-    expect(find.text('LAST'), findsNothing);
-    expect(find.text('DRIVER ASSIST'), findsOneWidget);
-
-    controller.dispose();
-    await tester.pump();
+    await _finish(tester, controller);
   });
 
   testWidgets('smartphone mode shows pace indicator and fuel boxes', (
@@ -383,20 +216,27 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // Lap table hidden, smartphone grid visible
-    expect(find.text('Last laps'), findsNothing);
-    expect(find.text('LAST'), findsOneWidget);
-    expect(find.text('AVG'), findsOneWidget);
-    expect(find.text('DRIVER ASSIST'), findsNothing);
-    // Tyre section integrated in grid
-    expect(find.text('FL'), findsOneWidget);
-    // Fuel/stop boxes present
+    // Lap table hidden, delta boxes visible.
+    expect(find.text('LAP'), findsNothing);
+    expect(find.text('LAST LAP DELTA'), findsOneWidget);
+    expect(find.text('AVERAGE LAP DELTA'), findsOneWidget);
+    expect(find.text('TYRE TEMPS °'), findsOneWidget);
+    // Fuel/stop boxes present.
     expect(find.text('NEXT STOP'), findsOneWidget);
-    expect(find.text('TOT STOPS'), findsOneWidget);
+    expect(find.text('STOPS REMAINING'), findsOneWidget);
 
-    controller.dispose();
-    await tester.pump();
+    await _finish(tester, controller);
   });
+}
+
+/// Lets the dashboard's delayed lap-start banner (2 s delay, 5 s on screen)
+/// run out before disposing, so no timer outlives the test.
+Future<void> _finish(WidgetTester tester, AppRuntimeController controller) async {
+  await tester.pump(const Duration(seconds: 3));
+  await tester.pump(const Duration(seconds: 6));
+  await tester.pumpAndSettle();
+  controller.dispose();
+  await tester.pump();
 }
 
 Future<AppRuntimeController> _pumpRuntimeShell(

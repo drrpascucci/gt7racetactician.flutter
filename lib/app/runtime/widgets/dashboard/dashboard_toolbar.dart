@@ -9,6 +9,7 @@ import '../../app_runtime_models.dart';
 import '../common/app_button.dart';
 import '../runtime_ui_utils.dart';
 import '../settings/runtime_settings_screen.dart';
+import 'view_mode_selector.dart';
 
 Future<void> openSettingsScreen(
   BuildContext context,
@@ -118,26 +119,22 @@ class DashboardToolbar extends StatelessWidget {
               onPressed: () => confirmExit(context),
             ),
           ),
-          // Fill all space between EXIT and other buttons
-          const Spacer(),
-
-          AppButton(
-            label: config.viewMode == DashboardViewMode.smartphone
-                ? 'Switch to tablet view mode'
-                : 'Switch to smartphone view mode',
-            buttonIcon: config.viewMode == DashboardViewMode.smartphone
-                ? Icons.tablet_mac
-                : Icons.smartphone,
-            onPressed: () {
-              final current = controller.configService.config;
-              final next = current.viewMode == DashboardViewMode.tablet
-                  ? DashboardViewMode.smartphone
-                  : DashboardViewMode.tablet;
-              controller.updateConfig(current.copyWith(viewMode: next));
-            },
+          // Centred between EXIT and SETTINGS; shrinks on very narrow toolbars
+          // instead of overflowing.
+          Expanded(
+            child: Center(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: ViewModeSelector(
+                  mode: config.viewMode,
+                  onChanged: (next) {
+                    final current = controller.configService.config;
+                    controller.updateConfig(current.copyWith(viewMode: next));
+                  },
+                ),
+              ),
+            ),
           ),
-
-          const Spacer(),
           // SETTINGS
           Tooltip(
             message: 'Open settings',

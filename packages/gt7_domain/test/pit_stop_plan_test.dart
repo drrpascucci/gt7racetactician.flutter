@@ -1,0 +1,168 @@
+import 'package:gt7_domain/gt7_domain.dart';
+import 'package:test/test.dart';
+
+void main() {
+  const planner = StintPlanner();
+
+  StintPlan lapRace({
+    required int raceLaps,
+    required int completedLaps,
+    double lapMeters = 0,
+    double trackLength = 3000,
+    required double currentFuel,
+    double tankCapacity = 100,
+    double fuelPerMeter = 0.005,
+  }) {
+    return planner.plan(
+      raceType: RaceType.lapRace,
+      raceLaps: raceLaps,
+      raceTimeMs: 0,
+      elapsedTimeMs: 0,
+      completedLaps: completedLaps,
+      currentStintStartLap: 1,
+      trackLength: trackLength,
+      lapMeters: lapMeters,
+      currentFuel: currentFuel,
+      tankCapacity: tankCapacity,
+      fuelPerMeter: fuelPerMeter,
+      avgLapTimeMs: 90000,
+    );
+  }
+
+  group('race distance', () {
+    test('measures car and flag from the lap 1 start line', () {
+      final plan = lapRace(
+        raceLaps: 10,
+        completedLaps: 3,
+        lapMeters: 1200,
+        currentFuel: 100,
+      );
+
+      expect(plan.traveledMeters, closeTo(3 * 3000 + 1200, 1e-6));
+      expect(plan.finishMeters, closeTo(10 * 3000, 1e-6));
+    });
+
+    test('keeps the distances when no stop is needed', () {
+      final plan = lapRace(raceLaps: 4, completedLaps: 1, currentFuel: 100);
+
+      expect(plan.finishesWithoutStopping, isTrue);
+      expect(plan.pitStops, isEmpty);
+      expect(plan.traveledMeters, closeTo(3000, 1e-6));
+      expect(plan.finishMeters, closeTo(12000, 1e-6));
+    });
+
+    test('is known before the consumption is', () {
+      final plan = lapRace(
+        raceLaps: 10,
+        completedLaps: 1,
+        currentFuel: 100,
+        fuelPerMeter: 0,
+      );
+
+      expect(plan.nextPitLap, -1);
+      expect(plan.pitStops, isEmpty);
+      expect(plan.finishMeters, closeTo(30000, 1e-6));
+    });
+
+    test('is empty while the track length is unknown', () {
+      final plan = lapRace(
+        raceLaps: 10,
+        completedLaps: 0,
+        trackLength: 0,
+        currentFuel: 100,
+      );
+
+      expect(plan.pitStops, isEmpty);
+      expect(plan.finishMeters, 0);
+    });
+  });
+
+  group('pit stops', () {
+    test('a single stop lands on the last reachable lap line', () {
+      // 20 l give 4 km from 15 km: dry at 19 km, so the stop is at the 18 km
+      // line. The last 6 km need 30 l plus the 2% margin.
+      final plan = lapRace(raceLaps: 8, completedLaps: 5, currentFuel: 20);
+
+      expect(plan.pitStops, hasLength(1));
+      final stop = plan.pitStops.single;
+      expect(stop.stopNumber, 1);
+      expect(stop.lap, 6);
+      expect(stop.lap, plan.nextPitLap);
+      expect(stop.raceMeters, closeTo(18000, 1e-6));
+      expect(stop.fuelAfterRefuelLitres, closeTo(6000 * 0.005 * 1.02, 1e-6));
+    });
+
+    test('a long race chains stops that are each reachable', () {
+      const trackLength = 5000.0;
+      const fuelPerMeter = 0.005;
+      const tank = 100.0;
+      final plan = lapRace(
+        raceLaps: 30,
+        completedLaps: 0,
+        trackLength: trackLength,
+        currentFuel: tank,
+        tankCapacity: tank,
+        fuelPerMeter: fuelPerMeter,
+      );
+
+      final stops = plan.pitStops;
+      expect(stops.length, greaterThanOrEqualTo(plan.remainingStops));
+      expect(stops.first.lap, plan.nextPitLap);
+
+      var position = plan.traveledMeters;
+      var fuel = tank;
+      for (final stop in stops) {
+        expect(stop.raceMeters, greaterThan(position));
+        expect(stop.raceMeters % trackLength, closeTo(0, 1e-6));
+        expect(stop.lap * trackLength, closeTo(stop.raceMeters, 1e-6));
+        // The fuel on board reaches this stop.
+        expect(position + fuel / fuelPerMeter, greaterThanOrEqualTo(stop.raceMeters));
+        expect(stop.fuelAfterRefuelLitres, lessThanOrEqualTo(tank));
+        position = stop.raceMeters;
+        fuel = stop.fuelAfterRefuelLitres;
+      }
+      // The last load reaches the flag.
+      expect(position + fuel / fuelPerMeter, greaterThanOrEqualTo(plan.finishMeters));
+      expect(
+        stops.map((s) => s.stopNumber),
+        List<int>.generate(stops.length, (i) => i + 1),
+      );
+    });
+
+    test('boxes right away when the next lap line is out of reach', () {
+      // 0.25 l is 50 m of range, but the line is 100 m away.
+      final plan = lapRace(
+        raceLaps: 8,
+        completedLaps: 4,
+        lapMeters: 2900,
+        currentFuel: 0.25,
+      );
+
+      final first = plan.pitStops.first;
+      expect(first.raceMeters, closeTo(plan.traveledMeters, 1e-6));
+      expect(first.lap, 4);
+    });
+
+    test('time races estimate the flag from the average lap', () {
+      final plan = planner.plan(
+        raceType: RaceType.timeRace,
+        raceLaps: 0,
+        raceTimeMs: 60 * 60 * 1000,
+        elapsedTimeMs: 0,
+        completedLaps: 0,
+        currentStintStartLap: 1,
+        trackLength: 3000,
+        lapMeters: 0,
+        currentFuel: 50,
+        tankCapacity: 100,
+        fuelPerMeter: 0.005,
+        avgLapTimeMs: 90000,
+      );
+
+      // 60 min / 1.5 min = 40 laps.
+      expect(plan.finishMeters, closeTo(40 * 3000, 1e-6));
+      expect(plan.pitStops, isNotEmpty);
+      expect(plan.pitStops.last.raceMeters, lessThan(plan.finishMeters));
+    });
+  });
+}

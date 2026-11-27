@@ -51,7 +51,6 @@ class TyreGridTablet extends StatelessWidget {
                   children: [
                     Expanded(
                       child: TyreTile(
-                        label: 'FL',
                         temp: tyreTemps.isEmpty ? 101 : tyreTemps.frontLeft,
                         coldMax: config.tyreColdMax,
                         optimalMax: config.tyreOptimalMax,
@@ -62,7 +61,6 @@ class TyreGridTablet extends StatelessWidget {
                     const SizedBox(width: 5),
                     Expanded(
                       child: TyreTile(
-                        label: 'FR',
                         temp: tyreTemps.isEmpty ? 101.12 : tyreTemps.frontRight,
                         coldMax: config.tyreColdMax,
                         optimalMax: config.tyreOptimalMax,
@@ -80,7 +78,6 @@ class TyreGridTablet extends StatelessWidget {
                   children: [
                     Expanded(
                       child: TyreTile(
-                        label: 'RL',
                         temp: tyreTemps.isEmpty ? 80 : tyreTemps.rearLeft,
                         coldMax: config.tyreColdMax,
                         optimalMax: config.tyreOptimalMax,
@@ -91,7 +88,6 @@ class TyreGridTablet extends StatelessWidget {
                     const SizedBox(width: 5),
                     Expanded(
                       child: TyreTile(
-                        label: 'RR',
                         temp: tyreTemps.isEmpty ? 80 : tyreTemps.rearRight,
                         coldMax: config.tyreColdMax,
                         optimalMax: config.tyreOptimalMax,

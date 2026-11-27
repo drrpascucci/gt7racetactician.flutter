@@ -1,0 +1,305 @@
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+import 'package:gt7_design_system/gt7_design_system.dart';
+import 'package:gt7_domain/gt7_domain.dart';
+
+import '../../ui_constants.dart';
+
+/// Full race distance at a glance: where the car is and where every pit stop
+/// still to come will happen, with the fuel to leave each stop with.
+///
+/// Horizontal in landscape, vertical in portrait. Start is on the left (or at
+/// the top), the flag on the right (or at the bottom).
+class RaceProgressBar extends StatelessWidget {
+  const RaceProgressBar({
+    super.key,
+    required this.axis,
+    required this.traveledMeters,
+    required this.finishMeters,
+    required this.trackLength,
+    required this.pitStops,
+  });
+
+  /// Thickness across the main axis: height when horizontal, width when
+  /// vertical.
+  static const double horizontalThickness = 46;
+  static const double verticalThickness = 88;
+
+  final Axis axis;
+  final double traveledMeters;
+  final double finishMeters;
+  final double trackLength;
+  final List<PlannedPitStop> pitStops;
+
+  bool get hasDistance => trackLength > 0 && finishMeters > 0;
+
+  bool get _horizontal => axis == Axis.horizontal;
+
+  static const _trackColor = Color(0xFF545454);
+  static const _doneColor = Gt7Colors.lapsForeColor;
+  static const _stopColor = Gt7Colors.predicted;
+  static const double _edgePad = 16;
+  static const double _wheelSize = 24;
+
+  double _fraction(double meters) {
+    if (!hasDistance) return 0;
+    return (meters / finishMeters).clamp(0.0, 1.0);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      key: const Key('race-progress-bar'),
+      decoration: BoxDecoration(
+        color: const Color(0xFF1A1A1A),
+        borderRadius: BorderRadius.circular(5),
+        border: Border.all(color: const Color(0xFF545454), width: 1),
+      ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final length = _horizontal
+              ? constraints.maxWidth
+              : constraints.maxHeight;
+          final cross = _horizontal
+              ? constraints.maxHeight
+              : constraints.maxWidth;
+          final usable = math.max(0.0, length - 2 * _edgePad);
+          double along(double fraction) => _edgePad + fraction * usable;
+
+          // The line sits low (or to the left) to leave room for the stop
+          // labels, the figure the driver most needs to read.
+          final lineCross = _horizontal ? cross * 0.72 : 18.0;
+          final carFraction = _fraction(traveledMeters);
+
+          final children = <Widget>[
+            // Remaining distance.
+            _segment(
+              from: along(0),
+              to: along(1),
+              lineCross: lineCross,
+              color: _trackColor,
+              thickness: 2,
+            ),
+            // Distance already covered.
+            _segment(
+              from: along(0),
+              to: along(carFraction),
+              lineCross: lineCross,
+              color: _doneColor,
+              thickness: 4,
+            ),
+            if (hasDistance) ..._lapTicks(along, lineCross),
+            _flag(along(1), lineCross),
+            for (final stop in pitStops)
+              ..._stopMarker(stop, along(_fraction(stop.raceMeters)), lineCross),
+            _wheel(along(carFraction), lineCross),
+            if (!hasDistance) _waitingLabel(cross, lineCross),
+          ];
+
+          return Stack(clipBehavior: Clip.hardEdge, children: children);
+        },
+      ),
+    );
+  }
+
+  /// Places a box of [size] centred on ([mainPos], [crossPos]).
+  Widget _centred({
+    required double mainPos,
+    required double crossPos,
+    required Size size,
+    required Widget child,
+    Key? key,
+  }) {
+    return Positioned(
+      key: key,
+      left: _horizontal ? mainPos - size.width / 2 : crossPos - size.width / 2,
+      top: _horizontal ? crossPos - size.height / 2 : mainPos - size.height / 2,
+      width: size.width,
+      height: size.height,
+      child: child,
+    );
+  }
+
+  Widget _segment({
+    required double from,
+    required double to,
+    required double lineCross,
+    required Color color,
+    required double thickness,
+  }) {
+    final extent = math.max(0.0, to - from);
+    return Positioned(
+      left: _horizontal ? from : lineCross - thickness / 2,
+      top: _horizontal ? lineCross - thickness / 2 : from,
+      width: _horizontal ? extent : thickness,
+      height: _horizontal ? thickness : extent,
+      child: ColoredBox(color: color),
+    );
+  }
+
+  Iterable<Widget> _lapTicks(
+    double Function(double) along,
+    double lineCross,
+  ) sync* {
+    final laps = (finishMeters / trackLength).floor();
+    // Past ~60 laps the ticks would merge into a solid line.
+    if (laps < 2 || laps > 60) return;
+    for (var lap = 1; lap < laps; lap++) {
+      final pos = along(_fraction(lap * trackLength));
+      yield _centred(
+        mainPos: pos,
+        crossPos: lineCross,
+        size: _horizontal ? const Size(1, 8) : const Size(8, 1),
+        child: const ColoredBox(color: Color(0xFF8A8A8A)),
+      );
+    }
+  }
+
+  Widget _flag(double pos, double lineCross) {
+    return _centred(
+      mainPos: pos,
+      crossPos: lineCross,
+      size: const Size(18, 18),
+      child: const Icon(Icons.sports_score, size: 18, color: Colors.white),
+    );
+  }
+
+  Iterable<Widget> _stopMarker(
+    PlannedPitStop stop,
+    double pos,
+    double lineCross,
+  ) sync* {
+    yield _centred(
+      mainPos: pos,
+      crossPos: lineCross,
+      size: _horizontal ? const Size(3, 14) : const Size(14, 3),
+      child: const ColoredBox(color: _stopColor),
+    );
+
+    final label = Text(
+      'P ${stop.fuelAfterRefuelLitres.ceil()}L',
+      key: Key('race-progress-stop-${stop.stopNumber}'),
+      maxLines: 1,
+      softWrap: false,
+      style: TextStyle(
+        color: _stopColor,
+        fontSize: _horizontal ? 19 : 17,
+        fontWeight: FontWeight.bold,
+        fontFamily: UiConstants.valueFontFamily,
+        height: 1,
+      ),
+    );
+
+    if (_horizontal) {
+      // Label above the line, centred on the stop.
+      yield Positioned(
+        left: pos - 50,
+        width: 100,
+        top: 1,
+        child: Center(child: label),
+      );
+    } else {
+      // Label to the right of the line.
+      yield Positioned(
+        left: lineCross + 9,
+        right: 2,
+        top: pos - 10,
+        height: 20,
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: label,
+        ),
+      );
+    }
+  }
+
+  Widget _wheel(double pos, double lineCross) {
+    return _centred(
+      key: const Key('race-progress-wheel'),
+      mainPos: pos,
+      crossPos: lineCross,
+      size: const Size.square(_wheelSize),
+      child: const CustomPaint(painter: WheelPainter()),
+    );
+  }
+
+  Widget _waitingLabel(double cross, double lineCross) {
+    const text = Text(
+      'RACE LENGTH AFTER LAP 1',
+      maxLines: 1,
+      softWrap: false,
+      style: TextStyle(
+        color: Gt7Colors.boxLabel,
+        fontSize: 12,
+        fontWeight: FontWeight.bold,
+        fontFamily: UiConstants.labelFontFamily,
+        height: 1,
+      ),
+    );
+    if (_horizontal) {
+      return const Positioned(
+        left: 0,
+        right: 0,
+        top: 4,
+        child: Center(child: text),
+      );
+    }
+    return Positioned(
+      left: lineCross + 8,
+      right: 0,
+      top: _edgePad + _wheelSize,
+      bottom: _edgePad + _wheelSize,
+      child: const Center(
+        child: RotatedBox(
+          quarterTurns: 1,
+          child: FittedBox(fit: BoxFit.scaleDown, child: text),
+        ),
+      ),
+    );
+  }
+}
+
+/// Side view of a racing wheel: tyre, rim and five spokes.
+class WheelPainter extends CustomPainter {
+  const WheelPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = size.center(Offset.zero);
+    final radius = size.shortestSide / 2;
+
+    // Tyre.
+    canvas.drawCircle(center, radius, Paint()..color = const Color(0xFF2A2A2A));
+    canvas.drawCircle(
+      center,
+      radius - 0.75,
+      Paint()
+        ..color = Colors.white
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5,
+    );
+
+    // Rim.
+    final rimRadius = radius * 0.58;
+    canvas.drawCircle(center, rimRadius, Paint()..color = const Color(0xFFC8C8C8));
+
+    // Spokes.
+    final spoke = Paint()
+      ..color = const Color(0xFF2A2A2A)
+      ..strokeWidth = math.max(1.0, radius * 0.14)
+      ..strokeCap = StrokeCap.round;
+    for (var i = 0; i < 5; i++) {
+      final angle = -math.pi / 2 + i * 2 * math.pi / 5;
+      final end = center + Offset(math.cos(angle), math.sin(angle)) * rimRadius * 0.85;
+      canvas.drawLine(center, end, spoke);
+    }
+
+    // Hub.
+    canvas.drawCircle(center, radius * 0.16, Paint()..color = Gt7Colors.lapsForeColor);
+  }
+
+  @override
+  bool shouldRepaint(covariant WheelPainter oldDelegate) => false;
+}
