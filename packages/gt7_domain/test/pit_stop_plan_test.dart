@@ -165,4 +165,38 @@ void main() {
       expect(plan.pitStops.last.raceMeters, lessThan(plan.finishMeters));
     });
   });
+
+  group('refuel total for a stop made now', () {
+    test('covers the rest of the race from where the car is', () {
+      // Lap 5 of 7 just started, 3 laps of 3 km left at 5 l/km.
+      final plan = lapRace(raceLaps: 7, completedLaps: 4, currentFuel: 20);
+
+      expect(plan.refuelTargetLitres, closeTo(45 * 1.02, 1e-6));
+    });
+
+    test('does not depend on the fuel already on board', () {
+      final dry = lapRace(raceLaps: 7, completedLaps: 4, currentFuel: 5);
+      final halfway = lapRace(raceLaps: 7, completedLaps: 4, currentFuel: 30);
+
+      expect(dry.refuelTargetLitres, closeTo(halfway.refuelTargetLitres, 1e-9));
+    });
+
+    test('splits the distance evenly when more tanks are needed', () {
+      // 18 laps of 3 km = 270 l: three tanks of 90 l, not 100 + 100 + 70.
+      final plan = lapRace(raceLaps: 20, completedLaps: 2, currentFuel: 10);
+
+      expect(plan.refuelTargetLitres, closeTo(90 * 1.02, 1e-6));
+    });
+
+    test('is unknown before the consumption is', () {
+      final plan = lapRace(
+        raceLaps: 7,
+        completedLaps: 1,
+        currentFuel: 100,
+        fuelPerMeter: 0,
+      );
+
+      expect(plan.refuelTargetLitres, 0);
+    });
+  });
 }

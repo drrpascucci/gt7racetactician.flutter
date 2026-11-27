@@ -329,8 +329,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                                 widget.race.currentLapNumber,
                                             isInPitLane:
                                                 widget.race.isInPitLane,
-                                            suggestedFuel:
-                                                widget.race.suggestedFuel,
+                                            refuelTargetLitres:
+                                                widget.race.refuelTargetLitres,
                                             finishesWithoutStopping: widget
                                                 .race
                                                 .finishesWithoutStopping,

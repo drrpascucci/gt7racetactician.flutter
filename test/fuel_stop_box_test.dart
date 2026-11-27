@@ -35,7 +35,7 @@ void main() {
         hasData: false,
         currentLap: 0,
         isInPitLane: false,
-        suggestedFuel: 0,
+        refuelTargetLitres: 0,
         finishesWithoutStopping: false,
       ),
     );
@@ -57,7 +57,7 @@ void main() {
         hasData: true,
         currentLap: 3,
         isInPitLane: false,
-        suggestedFuel: 0,
+        refuelTargetLitres: 0,
         finishesWithoutStopping: false,
       ),
     );
@@ -77,7 +77,7 @@ void main() {
         hasData: true,
         currentLap: 3,
         isInPitLane: false,
-        suggestedFuel: 0,
+        refuelTargetLitres: 0,
         finishesWithoutStopping: false,
       ),
     );
@@ -98,7 +98,7 @@ void main() {
         hasData: true,
         currentLap: 4,
         isInPitLane: false,
-        suggestedFuel: 0,
+        refuelTargetLitres: 0,
         finishesWithoutStopping: false,
       ),
     );
@@ -115,7 +115,7 @@ void main() {
         hasData: true,
         currentLap: 7,
         isInPitLane: false,
-        suggestedFuel: 0,
+        refuelTargetLitres: 0,
         finishesWithoutStopping: false,
       ),
     );
@@ -135,7 +135,7 @@ void main() {
         hasData: true,
         currentLap: 8,
         isInPitLane: false,
-        suggestedFuel: 0,
+        refuelTargetLitres: 0,
         finishesWithoutStopping: true,
       ),
     );
@@ -144,7 +144,7 @@ void main() {
     expect(backgroundOf(tester), const Color(0xFF1A1A1A));
   });
 
-  testWidgets('shows the litres to take on while stopped in the pits', (
+  testWidgets('shows the total litres to hold after refuelling in the pits', (
     tester,
   ) async {
     await pump(
@@ -155,13 +155,32 @@ void main() {
         hasData: true,
         currentLap: 7,
         isInPitLane: true,
-        suggestedFuel: 42.3,
+        refuelTargetLitres: 42.3,
         finishesWithoutStopping: false,
       ),
     );
 
     // Rounded up: taking less than needed is the expensive mistake.
-    expect(find.text('43'), findsOneWidget);
+    expect(find.text('43 L'), findsOneWidget);
+  });
+
+  testWidgets('says UPDATING in the pits while the target is unknown', (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      const FuelStopBox(
+        pitWindowStart: -1,
+        pitWindowEnd: -1,
+        hasData: false,
+        currentLap: 3,
+        isInPitLane: true,
+        refuelTargetLitres: 0,
+        finishesWithoutStopping: false,
+      ),
+    );
+
+    expect(find.text('UPDATING'), findsOneWidget);
   });
 
   testWidgets('keeps showing the stop lap on lap 1 even if flagged in pit', (
@@ -177,7 +196,7 @@ void main() {
         hasData: true,
         currentLap: 1,
         isInPitLane: true,
-        suggestedFuel: 42.3,
+        refuelTargetLitres: 42.3,
         finishesWithoutStopping: false,
       ),
     );

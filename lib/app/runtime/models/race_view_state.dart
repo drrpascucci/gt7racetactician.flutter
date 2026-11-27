@@ -32,6 +32,7 @@ class RaceViewState {
     this.raceTraveledMeters = 0,
     this.raceFinishMeters = 0,
     this.raceLaps = 0,
+    this.refuelTargetLitres = 0,
     this.currentLap,
     this.lastCompletedLap,
   });
@@ -142,6 +143,7 @@ class RaceViewState {
       lastUpdatedAt: DateTime.now(),
       isInPitLane: race.isInPitLane,
       suggestedFuel: plan.suggestedRefuelLitres,
+      refuelTargetLitres: plan.refuelTargetLitres,
       elapsedTime: elapsedTime,
     );
   }
@@ -209,6 +211,10 @@ class RaceViewState {
   final Duration elapsedTime;
   final bool isInPitLane;
   final double suggestedFuel;
+
+  /// Litres the tank should hold after a refuel made now (see
+  /// [StintPlan.refuelTargetLitres]); 0 while unknown.
+  final double refuelTargetLitres;
 
   bool get hasStrategyData => trackLength > 0 && averageConsumptionPerLap > 0;
 

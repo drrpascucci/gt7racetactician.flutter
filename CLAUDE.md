@@ -91,13 +91,21 @@ questo un giro pulito successivo più lungo del 5% sostituisce il riferimento.
 GT7 non dice se l'auto è ai box. Si inferisce, in ordine di affidabilità:
 
 1. **carburante in aumento** — accade solo durante il rifornimento;
-2. **auto ferma** dopo il via (~1,5 s sotto 1 km/h);
+2. **auto ferma** dopo il via (~3 s sotto 1 km/h: un testacoda in pista ne dura ~2);
 3. **velocità costante e bassa** (~2 s, 20–90 km/h) — limitatore pit lane.
 
 Prima del via la partenza lanciata è anch'essa a velocità costante: il segnale 3
 è quindi soppresso finché `currentLap < 1` e nei primi 500 m del giro 1.
 Verificato sui log: prima del traguardo GT7 riporta `currentLap = 0` e l'auto
 percorre 70–150 m a 112–156 km/h.
+
+Sotto i 90 km/h lo stato box si abbandona solo dopo 10 s senza segnali (la
+frenata dal limitatore alla piazzola interrompe il segnale 3), sopra dopo 0,5 s.
+
+Ai box il riquadro NEXT STOP mostra i **litri totali da avere a fine
+rifornimento** (`StintPlan.refuelTargetLitres`), calcolati dalla posizione
+attuale: il pilota può fermarsi prima del giro previsto (usura gomme, che la
+telemetria non riporta). Mai un numero segnaposto: senza dato scrive UPDATING.
 
 ## Comandi
 

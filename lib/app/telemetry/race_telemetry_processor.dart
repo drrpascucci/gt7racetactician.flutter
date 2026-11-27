@@ -181,9 +181,15 @@ class RaceTelemetryProcessor {
       return;
     }
 
-    // Hysteresis: a single ambiguous packet must not toggle the state.
+    // Hysteresis: a single ambiguous packet must not toggle the state. Below
+    // racing speed the car may still be in the lane — braking from the limiter
+    // to the box breaks the speed hold before the stop is seen — so leaving
+    // takes much longer there than once the car is clearly back on track.
     _clearPackets++;
-    if (_clearPackets >= pitDetection.exitPackets) {
+    final exitAfter = speedKph > pitDetection.limiterMaxKph
+        ? pitDetection.exitPackets
+        : pitDetection.slowExitPackets;
+    if (_clearPackets >= exitAfter) {
       _isInPitLane = false;
       _clearPackets = 0;
       race.notifyPitLane(packet.currentLap, packet.fuelLevel, false);
@@ -236,19 +242,22 @@ class RaceTelemetryProcessor {
 class PitDetectionSettings {
   const PitDetectionSettings({
     this.stationarySpeedKph = 1.0,
-    this.stationaryPackets = 90,
+    this.stationaryPackets = 180,
     this.speedHoldToleranceKph = 1.0,
     this.speedHoldPackets = 120,
     this.limiterMinKph = 20.0,
     this.limiterMaxKph = 90.0,
     this.exitPackets = 30,
+    this.slowExitPackets = 600,
     this.raceStartMeters = 500,
   });
 
   /// Below this the car counts as standing still.
   final double stationarySpeedKph;
 
-  /// Consecutive stationary packets before calling it a stop (~1.5 s).
+  /// Consecutive stationary packets before calling it a stop (~3 s). Longer
+  /// than a car briefly halted on track after a spin (~1.8 s seen at Le Mans),
+  /// shorter than any real stop.
   final int stationaryPackets;
 
   /// Speed band within which consecutive readings count as "held".
@@ -261,8 +270,13 @@ class PitDetectionSettings {
   final double limiterMinKph;
   final double limiterMaxKph;
 
-  /// Consecutive clear packets before leaving the pit state (~0.5 s).
+  /// Consecutive clear packets before leaving the pit state once the car is
+  /// above limiter speed (~0.5 s).
   final int exitPackets;
+
+  /// Consecutive clear packets before leaving the pit state at pit-lane speed
+  /// (~10 s): covers braking from the limiter into the box.
+  final int slowExitPackets;
 
   /// Metres of lap 1 during which the limiter signal is ignored, covering grid
   /// and rolling starts.

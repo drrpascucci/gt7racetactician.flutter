@@ -216,6 +216,13 @@ class Race {
   int get completedLapCount =>
       laps.where((lap) => lap.complete && lap.lapNumber > 0).length;
 
+  /// Laps behind the car according to the game's own lap counter.
+  ///
+  /// Unlike [completedLapCount] it stays right when the app joins a race
+  /// already under way (restart, reconnection): laps never observed still
+  /// count, so the distance to the flag is not overstated.
+  int get lapsBehindCar => max(0, currentLapNumber - 1);
+
   RaceStint? shortestStint() {
     final stints = predictedStints;
     if (stints.isEmpty) {
@@ -240,7 +247,7 @@ class Race {
       raceLaps: raceLaps,
       raceTimeMs: raceTimeMs,
       elapsedTimeMs: elapsedTimeMs(),
-      completedLaps: completedLapCount,
+      completedLaps: lapsBehindCar,
       currentStintStartLap: max(lastRefuelLap, 1),
       trackLength: trackLength,
       lapMeters: odometer.lapMeters,

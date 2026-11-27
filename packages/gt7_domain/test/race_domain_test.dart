@@ -331,6 +331,25 @@ void main() {
   });
 
   group('Race', () {
+    test('places the car by the game lap counter when joining mid-race', () {
+      // The app connects during lap 2 of 7 (restart, reconnection): lap 2 is
+      // seen only for its last 500 m, laps 3 and 4 in full.
+      final race = Race(RaceType.lapRace, 7, 0)..tankCapacity = 100;
+      race.recordFuel(70);
+      _runLap(race, lapNumber: 2, lapMeters: 500, fuelAtEnd: 68, lapTimeMs: 0);
+      _runLap(race, lapNumber: 3, lapMeters: 3000, fuelAtEnd: 56, lapTimeMs: 90000);
+      _runLap(race, lapNumber: 4, lapMeters: 3000, fuelAtEnd: 44, lapTimeMs: 90000);
+      race.addOrUpdateLap(RaceLap(lapNumber: 5, fuel: 44));
+      race.recordDistance(1000);
+      race.recordFuel(40);
+
+      // Only three laps were observed, but four are behind the car.
+      expect(race.completedLapCount, 3);
+      expect(race.plan.traveledMeters, closeTo(4 * 3000 + 1000, 1));
+      expect(race.plan.finishMeters, closeTo(7 * 3000, 1));
+      expect(race.plan.remainingMeters, closeTo(2 * 3000 + 2000, 1));
+    });
+
     test('derives track length and per-lap consumption from distance', () {
       final race = Race(RaceType.lapRace, 10, 900000)..tankCapacity = 100;
 

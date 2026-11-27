@@ -53,6 +53,7 @@ class StintPlan {
     this.pitStops = const <PlannedPitStop>[],
     this.traveledMeters = 0,
     this.finishMeters = 0,
+    this.refuelTargetLitres = 0,
   });
 
   const StintPlan.empty()
@@ -66,7 +67,8 @@ class StintPlan {
       finishesWithoutStopping = false,
       pitStops = const <PlannedPitStop>[],
       traveledMeters = 0,
-      finishMeters = 0;
+      finishMeters = 0,
+      refuelTargetLitres = 0;
 
   final List<RaceStint> stints;
 
@@ -110,6 +112,15 @@ class StintPlan {
 
   /// True when the current fuel load already covers the rest of the race.
   final bool finishesWithoutStopping;
+
+  /// Litres the tank should hold when refuelling ends, for a stop made at the
+  /// car's current position; 0 while unknown.
+  ///
+  /// A total, not an amount to add: it stays put while fuel flows in, and it
+  /// holds whichever lap the driver actually stops on (tyre wear, damage).
+  /// With more tanks still needed the distance is split evenly, as for the
+  /// planned stops.
+  final double refuelTargetLitres;
 
   @override
   String toString() {
@@ -189,6 +200,11 @@ class StintPlanner {
 
     final rangeMeters = currentFuel / fuelPerMeter;
     final metersPerTank = tankCapacity / fuelPerMeter;
+    final refuelTargetLitres = _fuelAfterStop(
+      metersAfter: remainingMeters,
+      fuelPerMeter: fuelPerMeter,
+      tankCapacity: tankCapacity,
+    );
 
     if (rangeMeters >= remainingMeters) {
       final finalLap = _lapAt(finishMeters, trackLength);
@@ -214,6 +230,7 @@ class StintPlanner {
         finishesWithoutStopping: true,
         traveledMeters: traveledMeters,
         finishMeters: finishMeters,
+        refuelTargetLitres: refuelTargetLitres,
       );
     }
 
@@ -288,6 +305,21 @@ class StintPlanner {
       ),
       traveledMeters: traveledMeters,
       finishMeters: finishMeters,
+      refuelTargetLitres: refuelTargetLitres,
+    );
+  }
+
+  /// Litres to hold after a stop that leaves [metersAfter] to the flag.
+  double _fuelAfterStop({
+    required double metersAfter,
+    required double fuelPerMeter,
+    required double tankCapacity,
+  }) {
+    final metersPerTank = tankCapacity / fuelPerMeter;
+    final tanksNeeded = max(1, (metersAfter / metersPerTank).ceil());
+    return min(
+      tankCapacity,
+      metersAfter / tanksNeeded * fuelPerMeter * (1 + safetyMarginRatio),
     );
   }
 
@@ -308,7 +340,6 @@ class StintPlanner {
     required double tankCapacity,
   }) {
     const maxStops = 50;
-    final metersPerTank = tankCapacity / fuelPerMeter;
     final stops = <PlannedPitStop>[];
     var position = traveledMeters;
     var fuel = currentFuel;
@@ -330,11 +361,10 @@ class StintPlanner {
         stopMeters = position;
       }
 
-      final metersAfter = finishMeters - stopMeters;
-      final tanksNeeded = max(1, (metersAfter / metersPerTank).ceil());
-      final litres = min(
-        tankCapacity,
-        metersAfter / tanksNeeded * fuelPerMeter * (1 + safetyMarginRatio),
+      final litres = _fuelAfterStop(
+        metersAfter: finishMeters - stopMeters,
+        fuelPerMeter: fuelPerMeter,
+        tankCapacity: tankCapacity,
       );
 
       stops.add(

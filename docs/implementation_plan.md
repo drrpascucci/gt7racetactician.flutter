@@ -246,7 +246,28 @@ sosta a inizio giro 5 (box arancione con 35 L da aggiungere), arrivo con 10 L.
 
 * **NEXT STOP "L -1" (corretto):** quando il primo giro utile è già passato il
   planner riporta `earliestPitLap = -1`; il box lo stampava. Ora la finestra
-  parte dal giro in corso ("L 4 - 5"), `test/fuel_stop_box_test.dart`.
+  parte dal giro in corso ("L 4 - 5"), `test/fuel_stop_box_test.dart`. Regola:
+  il box non mostra mai un numero segnaposto, senza dato scrive UPDATING.
+* **Litri ai box = totale dopo il rifornimento:** il pilota si è fermato un
+  giro prima del previsto per l'usura gomme (la telemetria non la riporta).
+  Il box mostrava i litri *da aggiungere* (`suggestedRefuelLitres`, calcolati
+  sulla sosta pianificata e in calo mentre il carburante entra). Ora mostra
+  `StintPlan.refuelTargetLitres` come "58 L": litri da avere a fine
+  rifornimento per una sosta fatta *dove si trova l'auto*, distanza al
+  traguardo divisa sui pieni necessari + margine. Non dipende dal carburante a
+  bordo, quindi resta fermo durante il rifornimento. Sul replay: 58 L contro
+  57,8 L realmente consumati dal box alla bandiera.
+* **Rilevamento box più robusto:** auto ferma ≥ 3 s (era 1,5: un'auto ferma in
+  pista per ~1,8 s a metà giro 4 risultava ai box); sotto i 90 km/h lo stato
+  box si lascia dopo 10 s invece di 0,5 (la frenata dal limitatore alla
+  piazzola faceva comparire "BOX" per un istante).
+* **Replay automatico:** `test/le_mans_next_stop_replay_test.dart` ripassa la
+  registrazione (saltato se `recordings/` non c'è) e controlla: mai "-1",
+  totale stabile durante il rifornimento e sufficiente fino al traguardo, una
+  sola comparsa della lettura box.
+* **Aperto:** a metà giro 3 la finestra è passata per 1,5 s da "L 3 - 5" a
+  "L 3 - 4": il carburante bastava *giusto* per il giro 5 e il dato oscilla sul
+  confine. Margine di sicurezza 2%: con 58 L si arrivava con 0,2 L.
 
 ## Selettore di vista (2026-11-27)
 

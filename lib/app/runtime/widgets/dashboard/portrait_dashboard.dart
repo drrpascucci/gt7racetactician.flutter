@@ -70,7 +70,7 @@ class PortraitDashboard extends StatelessWidget {
         hasData: hasData,
         currentLap: race.currentLapNumber,
         isInPitLane: race.isInPitLane,
-        suggestedFuel: race.suggestedFuel,
+        refuelTargetLitres: race.refuelTargetLitres,
         finishesWithoutStopping: race.finishesWithoutStopping,
       ),
       RemainingStopsBox(stops: race.remainingStops, hasData: hasData),
