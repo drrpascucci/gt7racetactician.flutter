@@ -275,9 +275,22 @@ sosta a inizio giro 5 (box arancione con 35 L da aggiungere), arrivo con 10 L.
 * **BOX THIS LAP soppresso in corsia box:** a Le Mans la corsia box taglia il
   traguardo, il "giro della sosta" iniziava con l'auto già ai box e l'avviso
   copriva i litri (`test/pit_alert_test.dart`).
-* **Aperto:** a metà giro 3 la finestra è passata per 1,5 s da "L 3 - 5" a
-  "L 3 - 4": il carburante bastava *giusto* per il giro 5 e il dato oscilla sul
-  confine. Anche il banner "N LAPS REMAINING" può comparire in corsia box.
+* **Regola: nessun banner in corsia box.** Né BOX THIS LAP, né "N LAPS
+  REMAINING", né il banner di cambio vista; quello già a schermo sparisce
+  all'ingresso in corsia (`test/pit_alert_test.dart`).
+* **Sosta un giro prima se si arriva quasi a secco:** se al traguardo del giro
+  proposto resterebbe meno di mezzo giro di carburante
+  (`StintPlanner.pitLineReserveLaps`), la sosta è proposta al giro prima; se
+  è troppo vicino anche il traguardo del giro in corso, "BOX" subito. Nel
+  replay propone fine giro 4, dove il pilota si è davvero fermato.
+* **Niente sfarfallio:** dentro lo stesso giro (e stesso stint) il giro della
+  sosta può solo anticipare (`Race._latchedPitLap`, passato al planner come
+  `latestFirstStopLap`); a ogni nuovo giro o rifornimento si ricalcola libero.
+  Il replay verifica che nessuna lettura ricompaia dopo essere sparita.
+* **Barra coerente in corsia box:** con l'auto in corsia la prima sosta della
+  barra è quella in corso (posizione attuale, stessi litri del riquadro),
+  non più quella pianificata più avanti (`StintPlanner.plan(boxNow:)`).
+  Verificato sull'emulatore col replay: "P 64L" sulla ruota e "64 L" nel box.
 
 ## Selettore di vista (2026-11-27)
 

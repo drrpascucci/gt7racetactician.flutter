@@ -8,9 +8,9 @@ import 'package:gt7_race_tactitian/app/runtime/widgets/dashboard/dashboard_scree
 
 import 'app_runtime_test.dart' show FakeDiscoveryGateway, FakeTelemetryGateway;
 
-/// The "BOX THIS LAP" alert announces the lap to pit on. At Le Mans the pit
-/// lane crosses the finish line, so that lap can start with the car already
-/// in the lane: the alert would then only hide the refuel total.
+/// Rule: no banner while the car is in the pit lane, where the driver reads
+/// the refuel total and every banner would sit on top of it. At Le Mans the
+/// pit lane crosses the finish line, so lap banners fire right there.
 void main() {
   late AppRuntimeController controller;
 
@@ -107,6 +107,30 @@ void main() {
     await tester.pumpWidget(dashboard(race(lap: 5, inPit: false)));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('BOX THIS LAP'), findsNothing);
+    await finish(tester);
+  });
+
+  testWidgets('no lap banner when the lap starts in the pit lane', (
+    tester,
+  ) async {
+    await reachLap5(tester, inPit: true);
+    await tester.pump(const Duration(seconds: 2)); // lap banner delay
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.textContaining('LAPS REMAINING'), findsNothing);
+    await finish(tester);
+  });
+
+  testWidgets('entering the pit lane clears the banner on screen', (
+    tester,
+  ) async {
+    await reachLap5(tester, inPit: false);
+    expect(find.text('BOX THIS LAP'), findsOneWidget);
+
+    await tester.pumpWidget(dashboard(race(lap: 5, inPit: true)));
+    await tester.pump(); // post-frame callback
+    await tester.pumpAndSettle(); // slide out
     expect(find.text('BOX THIS LAP'), findsNothing);
     await finish(tester);
   });

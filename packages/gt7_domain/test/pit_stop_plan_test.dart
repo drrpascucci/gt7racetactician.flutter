@@ -116,13 +116,19 @@ void main() {
         expect(stop.raceMeters % trackLength, closeTo(0, 1e-6));
         expect(stop.lap * trackLength, closeTo(stop.raceMeters, 1e-6));
         // The fuel on board reaches this stop.
-        expect(position + fuel / fuelPerMeter, greaterThanOrEqualTo(stop.raceMeters));
+        expect(
+          position + fuel / fuelPerMeter,
+          greaterThanOrEqualTo(stop.raceMeters),
+        );
         expect(stop.fuelAfterRefuelLitres, lessThanOrEqualTo(tank));
         position = stop.raceMeters;
         fuel = stop.fuelAfterRefuelLitres;
       }
       // The last load reaches the flag.
-      expect(position + fuel / fuelPerMeter, greaterThanOrEqualTo(plan.finishMeters));
+      expect(
+        position + fuel / fuelPerMeter,
+        greaterThanOrEqualTo(plan.finishMeters),
+      );
       expect(
         stops.map((s) => s.stopNumber),
         List<int>.generate(stops.length, (i) => i + 1),
@@ -199,6 +205,36 @@ void main() {
       );
 
       expect(plan.refuelTargetLitres, 0);
+    });
+  });
+
+  group('in the pit lane', () {
+    test('the first stop is the one under way, loaded with the box total', () {
+      // Lap 5 of 7 just started in the pit lane with 20 l: on track the plan
+      // would stop at a later line, but the car is stopping now.
+      final plan = planner.plan(
+        raceType: RaceType.lapRace,
+        raceLaps: 7,
+        raceTimeMs: 0,
+        elapsedTimeMs: 0,
+        completedLaps: 4,
+        currentStintStartLap: 1,
+        trackLength: 3000,
+        lapMeters: 40,
+        currentFuel: 20,
+        tankCapacity: 100,
+        fuelPerMeter: 0.005,
+        avgLapTimeMs: 90000,
+        boxNow: true,
+      );
+
+      expect(plan.pitStops, hasLength(1));
+      final stop = plan.pitStops.single;
+      expect(stop.raceMeters, closeTo(4 * 3000 + 40, 1e-6));
+      expect(
+        stop.fuelAfterRefuelLitres,
+        closeTo(plan.refuelTargetLitres, 1e-9),
+      );
     });
   });
 }

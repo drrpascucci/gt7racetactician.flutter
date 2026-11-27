@@ -49,12 +49,23 @@ class _DashboardScreenState extends State<DashboardScreen> {
   /// replace it while the driver may still be reading it.
   DateTime? _pitAlertShownAt;
 
+  /// Rule: no banner while the car is in the pit lane. The driver is reading
+  /// the refuel total there, and every banner sits right on top of it.
+  bool get _bannersAllowed => !widget.race.isInPitLane;
+
   @override
   void didUpdateWidget(DashboardScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.race.isInPitLane && !oldWidget.race.isInPitLane) {
+      // Clear whatever was still on screen when the car entered the lane.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) ScaffoldMessenger.of(context).hideCurrentSnackBar();
+      });
+    }
     _checkPitStopAlert();
     _checkLapStartMessage();
-    if (oldWidget.config.viewMode != widget.config.viewMode) {
+    if (oldWidget.config.viewMode != widget.config.viewMode &&
+        _bannersAllowed) {
       _showViewModeBanner(widget.config.viewMode);
     }
   }
@@ -113,7 +124,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       // Crossing the line inside the pit lane (Le Mans) starts the "pit lap"
       // while the car is already stopping: the alert would only cover the
       // refuel total. Marked as notified so it does not pop up on exit.
-      if (!widget.race.isInPitLane) {
+      if (_bannersAllowed) {
         _showPitAlert();
       }
     }
@@ -129,7 +140,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   void _showLapStartMessage() {
     Future.delayed(const Duration(seconds: 2), () {
-      if (!mounted || widget.race.currentLapNumber != _lastNotifiedLapMessage) {
+      if (!mounted ||
+          widget.race.currentLapNumber != _lastNotifiedLapMessage ||
+          !_bannersAllowed) {
         return;
       }
 

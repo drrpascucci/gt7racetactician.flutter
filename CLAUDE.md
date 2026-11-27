@@ -106,6 +106,11 @@ Ai box il riquadro NEXT STOP mostra i **litri totali da avere a fine
 rifornimento** (`StintPlan.refuelTargetLitres`), calcolati dalla posizione
 attuale: il pilota può fermarsi prima del giro previsto (usura gomme, che la
 telemetria non riporta). Mai un numero segnaposto: senza dato scrive UPDATING.
+In corsia box **nessun banner** (BOX THIS LAP, giri rimanenti, cambio vista).
+
+La sosta proposta è l'ultimo giro il cui traguardo si raggiunge con almeno
+mezzo giro di carburante; dentro un giro può solo anticipare, mai posticipare
+(evita lo sfarfallio quando il carburante è al limite).
 
 ## Comandi
 

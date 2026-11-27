@@ -62,6 +62,28 @@ void main() {
       expect(total, greaterThanOrEqualTo(burnedToFlag + 5));
       expect(total, lessThan(burnedToFlag + 14));
 
+      // No flicker: once a readout gives way to another it never comes back
+      // (the pit lap may only move earlier within a lap).
+      final runs = <String>[];
+      for (final sample in trace) {
+        final label = sample.label.endsWith(' L') ? 'pit' : sample.label;
+        if (runs.isEmpty || runs.last != label) {
+          runs.add(label);
+        }
+      }
+      // UPDATING legitimately shows both before the strategy exists and
+      // after the flag.
+      final labels = runs.where((r) => r != 'UPDATING').toList();
+      expect(
+        labels.toSet(),
+        hasLength(labels.length),
+        reason: 'flicker: $runs',
+      );
+
+      // The tank was nearly dry on the lap 5 line: the stop must be proposed
+      // at the end of lap 4, which is where the driver actually stopped.
+      expect(runs, contains('L 3 - 4'));
+
       // Box readout appears once, for the real stop only: no flicker in and
       // out of it, and not for the car standing still on track mid-lap 4.
       final readouts = <String>[];
