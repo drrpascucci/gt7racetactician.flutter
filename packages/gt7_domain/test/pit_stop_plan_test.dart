@@ -162,10 +162,11 @@ void main() {
         currentFuel: 50,
         tankCapacity: 100,
         fuelPerMeter: 0.005,
-        avgLapTimeMs: 90000,
+        avgLapTimeMs: 90500,
       );
 
-      // 60 min / 1.5 min = 40 laps.
+      // 60 min / 90.5 s = 39.8 laps: the clock runs out on lap 40, which is
+      // the last one.
       expect(plan.finishMeters, closeTo(40 * 3000, 1e-6));
       expect(plan.pitStops, isNotEmpty);
       expect(plan.pitStops.last.raceMeters, lessThan(plan.finishMeters));

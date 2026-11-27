@@ -151,7 +151,6 @@ class AppRuntimeController extends ChangeNotifier with WidgetsBindingObserver {
   Gt7WheelValues _maximumTireTemperatures = _zeroWheelValues;
   InternetAddress? _playstationAddress;
   int _packetsReceived = 0;
-  DateTime? _sessionStartTime;
   int _connectionGeneration = 0;
   bool _telemetryRequested = false;
   bool _usingManualAddress = false;
@@ -190,7 +189,6 @@ class AppRuntimeController extends ChangeNotifier with WidgetsBindingObserver {
       return _lastReplayLogFilePath;
     }
   }
-
 
   Future<void> initialize() async {
     if (_initialized) {
@@ -239,7 +237,6 @@ class AppRuntimeController extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> resetSession() async {
     _processor.reset();
-    _sessionStartTime = null;
     _minimumTireTemperatures = _zeroWheelValues;
     _maximumTireTemperatures = _zeroWheelValues;
     _emitTelemetryStateImmediately();
@@ -306,12 +303,6 @@ class AppRuntimeController extends ChangeNotifier with WidgetsBindingObserver {
     _latestPacketAt = DateTime.now();
     _packetsReceived += 1;
 
-    if (_sessionStartTime == null && packet.currentLap > 0) {
-      _sessionStartTime = DateTime.now().subtract(
-        Duration(milliseconds: _race.elapsedTimeMs().toInt()),
-      );
-    }
-
     _updateRaceModel(packet);
     _processor.handlePacket(packet);
     _syncTireTemperatureExtremes(packet.tireTemperatures);
@@ -362,7 +353,9 @@ class AppRuntimeController extends ChangeNotifier with WidgetsBindingObserver {
   void _updateRaceModel(Gt7TelemetryPacket packet) {
     final config = configService.config;
     _race.raceType = config.raceType;
-    _race.raceLaps = packet.totalLaps > 0 ? packet.totalLaps : config.targetLaps;
+    _race.raceLaps = packet.totalLaps > 0
+        ? packet.totalLaps
+        : config.targetLaps;
     _race.raceTimeMs = config.targetRaceTime.inMilliseconds.toDouble();
     _race.pitLaneTimeMs = config.pitLaneTime.inMilliseconds.toDouble();
     _race.trackName = config.trackName;
@@ -971,14 +964,13 @@ class AppRuntimeController extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   void _emitRaceState() {
-    final elapsed = _sessionStartTime == null
-        ? Duration.zero
-        : DateTime.now().difference(_sessionStartTime!);
-
+    // The race clock follows the packet counter, not the phone: a paused game
+    // or a sped-up replay keeps TIME REMAINING in step with the race.
+    final race = _buildRaceSnapshot();
     raceState.value = RaceViewState.fromRace(
       config: configService.config,
-      race: _buildRaceSnapshot(),
-      elapsedTime: elapsed,
+      race: race,
+      elapsedTime: Duration(milliseconds: race.raceClockMs.round()),
     );
   }
 

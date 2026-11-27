@@ -267,7 +267,7 @@ class Race {
       raceType: raceType,
       raceLaps: raceLaps,
       raceTimeMs: raceTimeMs,
-      elapsedTimeMs: elapsedTimeMs(),
+      elapsedTimeMs: raceClockMs,
       completedLaps: lapsBehindCar,
       currentStintStartLap: max(lastRefuelLap, 1),
       trackLength: trackLength,
@@ -393,6 +393,22 @@ class Race {
   /// progress are excluded so averages are never diluted by partial data.
   List<RaceLap> get _completedRacingLaps =>
       laps.where((lap) => lap.complete && lap.lapNumber > 0).toList();
+
+  /// Race clock: time since the car crossed the line to start lap 1, with the
+  /// lap in progress and pit stops included.
+  ///
+  /// Built from the lap times, which come from the 60 Hz packet counter, so a
+  /// paused game or a sped-up replay does not skew it the way a wall clock
+  /// would. A session joined mid-race misses the laps run before it.
+  double get raceClockMs {
+    var total = 0.0;
+    for (final lap in laps) {
+      if (lap.lapNumber > 0 && lap.lapTimeMs > 0) {
+        total += lap.lapTimeMs;
+      }
+    }
+    return total;
+  }
 
   /// Total time of completed laps.
   ///

@@ -1,0 +1,136 @@
+# Piano di test — gara di durata a tempo
+
+Scenario: gara a tempo (es. 30'), che termina al **primo traguardo tagliato dopo
+lo scadere del tempo**. Il numero di giri non è noto a priori: va stimato, e da
+quella stima dipendono distanza finale, numero di soste, giro di sosta e litri.
+
+## 1. Cosa fa oggi l'app (stato al merge `fefd574`)
+
+| Punto | Codice | Problema |
+| --- | --- | --- |
+| Tempo trascorso per il planner | `Race.elapsedTimeMs()` = somma dei giri **completati** | Esclude il giro in corso: il tempo residuo è sovrastimato fino a un giro intero e salta a ogni traguardo |
+| Tempo trascorso per la UI (`TIME REMAINING`) | `DateTime.now()` dal primo pacchetto con `currentLap > 0` | Orologio da parete: sbaglia in pausa, con il gioco in replay e con i replay a 2×. Va usato `packetId` (60 Hz), come per i tempi giro |
+| Distanza finale | `StintPlanner._remainingMeters`: `ceil(tempoResiduo / giroMedio) * lunghezzaPista` | Conta giri interi **dalla posizione attuale**, non dal traguardo: il punto d'arrivo non cade sulla linea e `finishMeters` oscilla dentro il giro |
+| Tempo perso ai box | non considerato nel tempo residuo | Ogni sosta (≈ `pitLaneTime` + rifornimento) toglie tempo e quindi distanza: si stimano giri e carburante in eccesso |
+| Confine del giro | nessuna isteresi | Se il tempo scade vicino a un passaggio sul traguardo, la stima salta fra N e N+1 giri: la sosta e i litri sfarfallano |
+| Leader | non gestito | La gara finisce quando il **leader** taglia il traguardo dopo lo scadere. Un pilota doppiato fa un giro in meno. La telemetria non riporta la posizione del leader |
+
+## 2. Modello da adottare (ipotesi da validare con i test)
+
+1. **Orologio di gara** = `(packetId − packetId al via) / 60`, dove il via è il
+   primo passaggio sulla linea con `currentLap = 1` (il rodaggio della partenza
+   lanciata è escluso, come per le distanze). Comprende soste e giro in corso.
+2. **Traguardo finale** in metri dalla linea di partenza:
+   `giroFinale = giriCompletati + ceil((tempoResiduo − tempoSosteFuture) / giroMedio + frazioneGiroInCorso)`,
+   poi `finishMeters = giroFinale * lunghezzaPista`. Cade sempre su una linea.
+3. **Tempo delle soste future** = soste ancora previste × (`pitLaneTime` +
+   litri / portata di rifornimento). Il calcolo è circolare (soste ↔ distanza):
+   si itera finché il numero di soste non cambia (2–3 iterazioni bastano).
+4. **Caso peggiore per il carburante**: se il tempo scade entro una soglia
+   (es. 15% di un giro) da un passaggio sul traguardo, si pianifica il
+   carburante per il giro in più. Meglio un litro in più che restare a secco.
+5. **Latch** come per le gare a giri: dentro un giro il giro finale può solo
+   aumentare (più carburante), il giro di sosta solo anticipare.
+6. Il **giro medio** usa la finestra mobile esistente, ma **senza i giri con
+   sosta** (gonfierebbero la media e farebbero sottostimare i giri).
+7. Pre-gara: prima del primo giro pulito non c'è giro medio → `UPDATING`,
+   niente valori segnaposto (regola già in vigore).
+
+## 3. Test di dominio (`packages/gt7_domain`, `dart test`)
+
+Valori costruiti a mano, deterministici. Pista 3000 m, giro 100 s, 0,005 L/m
+(15 L/giro), serbatoio 100 L, sosta 40 s, salvo dove indicato.
+
+| # | Caso | Atteso |
+| --- | --- | --- |
+| D1 | 30', giro da 95 s, nessun giro fatto, nessuna sosta necessaria | 1800/95 = 18,95 → il tempo scade durante il giro 19 → **19 giri**, `finishMeters` = 57 000 m |
+| D2 | Tempo residuo 450 s a metà giro (1500 m nel giro) | giri residui = ceil(450/100 + 0,5) = 5 → giro finale = completati + 5, sulla linea |
+| D3 | `finishMeters` costante mentre l'auto avanza nel giro a passo costante | Nessuna variazione fra 0 m e 2999 m del giro (oggi varia) |
+| D4 | Il tempo scade a 1 s da un passaggio sul traguardo | Carburante pianificato per il giro extra (caso peggiore) |
+| D5 | Una sosta necessaria, 40 s di box | Rispetto a D1 un giro in meno se 40 s fanno perdere il passaggio |
+| D6 | Iterazione soste↔distanza | Converge: con 2 soste lo stint plan non oscilla fra 1 e 2 soste |
+| D7 | Giro con sosta nella finestra media | Escluso dal giro medio |
+| D8 | Tempo scaduto, giro in corso | Giro finale = giro in corso; nessuna nuova sosta proposta; `STAY OUT` |
+| D9 | Tempo scaduto e carburante insufficiente per chiudere il giro | `BOX` (unico caso in cui ha senso fermarsi) |
+| D10 | Pioggia: giri che rallentano da 100 a 120 s | Giro finale diminuisce, la sosta può slittare in avanti solo al giro successivo (latch) |
+| D11 | Giro medio non ancora disponibile | Piano vuoto → UI `UPDATING` |
+| D12 | Riserva mezzo giro e litri a fine rifornimento | Stesse regole delle gare a giri (`pitLineReserveLaps`, `refuelTargetLitres`) applicate al giro finale stimato |
+| D13 | Regressione gare a giri | Tutti i test attuali (`pit_stop_plan_test`, `race_domain_test`) invariati |
+
+## 4. Test sui replay registrati (app, `flutter test`)
+
+Non abbiamo una gara a tempo registrata, ma i log di Le Mans sono telemetria
+reale: rigiocandoli con `raceType = timeRace` la fisica è vera e la fine gara
+è "virtuale". Nuovo test `test/timed_race_replay_test.dart` (saltato se manca
+la registrazione, come `le_mans_next_stop_replay_test.dart`).
+
+| # | Log / configurazione | Verifiche |
+| --- | --- | --- |
+| R1 | Le Mans 2 con durata 20' | Orologio da `packetId` coerente con la somma dei tempi giro (± 0,5 s) |
+| R2 | stesso | `finishMeters` sempre multiplo della lunghezza pista dopo il giro 1 |
+| R3 | stesso | Giro finale stimato non cambia più di ±1 in tutta la gara e mai dentro un giro |
+| R4 | stesso | Nessun `-1`, nessuno sfarfallio del riquadro NEXT STOP (come per le gare a giri) |
+| R5 | stesso | Ai box: un solo totale litri stabile, sufficiente a raggiungere il traguardo stimato + mezzo giro |
+| R6 | Le Mans 1 con durata 25' | Giro finale atteso = primo traguardo dopo i 25' calcolato offline sul log |
+| R7 | Log vuoto | Nessun crash, `UPDATING` |
+| R8 | Replay a 2× sull'emulatore | `TIME REMAINING` scorre al doppio, coerente con l'orologio di gioco e non con quello del telefono |
+
+Per R6 serve uno strumento: `tool/analyze_log.dart --time-limit 25m` che stampi,
+dal log, il primo passaggio sul traguardo dopo lo scadere (riferimento "vero").
+
+## 5. Test UI (aspetto invariato)
+
+- `RemainingRaceBox` in modalità tempo: `30m`, `59s`, bandiera a scadenza —
+  test sull'output come `fuel_stop_box_test.dart`.
+- Banner di giro: `NNm REMAINING` / `TIME EXPIRED`, mai in corsia box.
+- `RaceProgressBar`: la fine barra è il traguardo stimato; deve muoversi solo a
+  scatti di un giro, mai in modo continuo.
+- Portrait e landscape: stesse verifiche dei test esistenti.
+
+## 6. Prova in gara reale
+
+Gara personalizzata in GT7 con durata a tempo, abbastanza lunga da richiedere
+almeno una sosta (consumo carburante alto, es. ×3–×5).
+
+1. Config app: `Time race`, durata uguale a quella del gioco, `pitLaneTime`
+   misurato in una sosta di prova.
+2. Relay acceso (`--ps <ip della PS>`): la sessione resta in `recordings/` e
+   diventa il primo log di gara a tempo per i test R1–R8.
+3. Durante la gara annotare: giro di sosta proposto, litri mostrati ai box,
+   giro finale mostrato dalla barra a 10', 20' e all'ultimo giro.
+4. A fine gara confrontare con la realtà: giro finale effettivo, carburante
+   residuo al traguardo (obiettivo: > 0 e < 1 giro di carburante).
+5. Ripetere con una sosta volutamente anticipata (usura gomme): i litri ai box
+   devono adattarsi alla posizione reale.
+
+Criteri di successo: carburante residuo fra mezzo giro e un giro, giro finale
+stimato corretto dall'ultimo terzo di gara, nessun banner in corsia box, nessun
+valore segnaposto.
+
+## 7. Ordine di lavoro proposto
+
+1. Orologio di gara da `packetId` (dominio + UI) e test D2/D3/R1.
+2. Traguardo sulla linea e giro medio senza soste (D1, D7, R2, R6).
+3. Tempo delle soste e iterazione (D5, D6).
+4. Caso peggiore e latch (D4, D10, R3, R4).
+5. Fine gara a tempo scaduto (D8, D9).
+6. Gara reale e nuovo log di riferimento.
+
+## Avanzamento
+
+- **Step 1 fatto** (branch `feature/gara-a-tempo`):
+  - `Race.raceClockMs` è la somma dei tempi giro, giro in corso compreso, tutti calcolati da `packetId`.
+  - Il planner e `TIME REMAINING` usano questo orologio, non più quello del telefono.
+  - Il traguardo stimato cade sempre su una linea.
+  - Test: D1, D2, D3, D8, D11 in `packages/gt7_domain/test/timed_race_test.dart`, e R1, R2, R3 in `test/timed_race_replay_test.dart`.
+- **Trovato sul replay** (Le Mans 2 come gara di 20'):
+  - Il tempo scade durante il giro 5, che contiene la sosta.
+  - L'app stima il giro 6 fino al giro 5, perché non conta il tempo perso ai box.
+  - Il test stretto ("giusto dal giro 3") è già scritto ma saltato: va attivato con lo step 3.
+
+## Limiti noti
+
+- La posizione del leader non è in telemetria: se il pilota è doppiato la gara
+  finisce un giro prima della stima (il carburante avanza, nessun rischio).
+- La portata del rifornimento GT7 (litri/s) va misurata sui log: senza, il
+  tempo di sosta usa solo `pitLaneTime`.

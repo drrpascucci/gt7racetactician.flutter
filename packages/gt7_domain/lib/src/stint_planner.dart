@@ -482,14 +482,15 @@ class StintPlanner {
       if (avgLapTimeMs <= 0 || raceTimeMs <= 0) {
         return 0;
       }
-      final remainingTimeMs = raceTimeMs - elapsedTimeMs;
-      if (remainingTimeMs <= 0) {
-        return 0;
-      }
-      // A time race ends on the lap in progress when the clock runs out, so the
-      // remaining laps are rounded up to a whole lap.
-      final remainingLaps = (remainingTimeMs / avgLapTimeMs).ceil();
-      return remainingLaps * trackLength;
+      // A time race ends at the first line crossed after the clock runs out:
+      // project where the car is when time expires, then go on to the next
+      // line. Landing exactly on a line still counts one more lap, the safe
+      // side for fuel. Once time is up, the lap in progress is the last.
+      final remainingTimeMs = max(0.0, raceTimeMs - elapsedTimeMs);
+      final lapFraction = min(lapMeters / trackLength, 0.999);
+      final lapsAtExpiry = lapFraction + remainingTimeMs / avgLapTimeMs;
+      final finalLap = completedLaps + lapsAtExpiry.floor() + 1;
+      return (finalLap - completedLaps) * trackLength - lapMeters;
     }
 
     if (raceLaps <= 0) {
