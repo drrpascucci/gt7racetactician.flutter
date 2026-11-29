@@ -180,6 +180,38 @@ Registrazione tagliata al solo tratto di gara:
   - **UPDATING negli ultimi metri prima della bandiera:** l'auto era oltre la lunghezza pista misurata. Ora il riquadro resta su STAY OUT.
 - **Prima del test:** la PS aveva cambiato IP (DHCP). Va fatta sempre l'autodiscovery prima di avviare il relay.
 
+## Verifica dell'orologio con il video — 29/11/2026
+
+Gara a tempo di 10' (pista da circa 63 s), registrata insieme dal relay
+(`recordings/session_20261129_175924.gt7log`) e dalla funzione di registrazione
+della PS (video a 59,94 fps). Dati della telemetria con
+`tool/analyze_clock.dart`.
+
+Il HUD di GT7 mostra il tempo di gara trascorso in basso a sinistra (al
+millesimo) e il tempo residuo in alto al centro.
+
+| Momento | Timer GT7 a schermo | Somma tempi giro del gioco | Tick dal giro 0 → 1 |
+| --- | --- | --- | --- |
+| Giro 1 → 2 | fra 1:04,150 e 1:04,250 | 1:04,20 | 1:06,23 |
+| Scadenza del tempo | 10:00,0: compare "ULTIMO GIRO" | — | — |
+| Giro 10 → 11 (bandiera) | ultimo valore 10:28,683, poi la scena d'arrivo | 10:28,74 | 10:30,78 |
+
+Conclusioni:
+
+- **Il timer di GT7 è la somma dei tempi giro ufficiali** (`lastLapTimeMs`).
+  Parte con il cronometro del giro 1, non quando `currentLap` passa a 1: qui
+  2,03 s dopo, a High Speed Ring 1,96 s, a Le Mans 0,15 s.
+- **Scorre in tempo di gioco**, cioè a `packetId` / 60, non in tempo reale.
+- **`Race.raceClockMs` è quindi già corretto** dal primo traguardo in poi:
+  giri completati con i tempi del gioco, giro in corso con i tick. Durante il
+  giro 1 è avanti dello scarto (fino a 2 s), che al traguardo si corregge.
+  Contare tutto in tick dal cambio di giro, come ipotizzato prima della
+  verifica, avrebbe lasciato l'orologio avanti di 2 s per tutta la gara: meno
+  tempo residuo, rischio di prevedere un giro in meno e di caricare poco
+  carburante.
+- **Fine gara confermata:** la bandiera cade al primo traguardo dopo 10:00
+  (giro 10 iniziato a 9:25,75, giro 11 a 10:28,74).
+
 ## Limiti noti
 
 - La posizione del leader non è in telemetria: se il pilota è doppiato la gara

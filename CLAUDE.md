@@ -131,8 +131,12 @@ metri in uscita dai box, da soli, facevano crollare l'autonomia di un terzo.
 La gara finisce al primo traguardo tagliato dopo lo scadere del tempo. Vedi
 `docs/timed_race_test_plan.md`.
 
-- **Orologio di gara:** `Race.raceClockMs` è la somma dei tempi giro, giro in
-  corso compreso, tutti da `packetId`. Non usare l'orologio del telefono.
+- **Orologio di gara:** `Race.raceClockMs` = tempi giro ufficiali del gioco
+  (`lastLapTimeMs`) dei giri completati + tick di `packetId` del giro in corso.
+  Verificato fotogramma per fotogramma sul timer a schermo di GT7: coincide al
+  centesimo. Il timer parte con il cronometro del giro 1, fino a 2 s *dopo* il
+  passaggio di `currentLap` a 1: non contare in tick dal cambio di giro. Non
+  usare l'orologio del telefono.
 - **Giro finale stimato:** si proietta dal tempo del giro in corso, dove il
   giro è senza sosta, e cade sempre su una linea.
 - **Margine:** se il tempo scade entro 0,05 giri da una linea, si pianifica il

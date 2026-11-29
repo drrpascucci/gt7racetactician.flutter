@@ -473,12 +473,16 @@ class Race {
   List<RaceLap> get _completedRacingLaps =>
       laps.where((lap) => lap.complete && lap.lapNumber > 0).toList();
 
-  /// Race clock: time since the car crossed the line to start lap 1, with the
-  /// lap in progress and pit stops included.
+  /// Race clock: the elapsed time GT7 shows in a timed race, with the lap in
+  /// progress and pit stops included.
   ///
-  /// Built from the lap times, which come from the 60 Hz packet counter, so a
-  /// paused game or a sped-up replay does not skew it the way a wall clock
-  /// would. A session joined mid-race misses the laps run before it.
+  /// Completed laps use the game's own lap times, the lap in progress the 60 Hz
+  /// packet counter, so a paused game or a sped-up replay does not skew it the
+  /// way a wall clock would. Checked frame by frame against the on-screen
+  /// timer (docs/timed_race_test_plan.md): GT7 starts counting with its lap 1
+  /// timer, up to 2 s after the lap counter turns to 1, so on lap 1 this clock
+  /// runs that much ahead and falls back to the exact value at the line. A
+  /// session joined mid-race misses the laps run before it.
   double get raceClockMs {
     var total = 0.0;
     for (final lap in laps) {
