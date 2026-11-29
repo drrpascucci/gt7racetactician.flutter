@@ -13,6 +13,15 @@ import 'package:gt7_telemetry/gt7_telemetry.dart';
 /// Cases R1–R3 and R6 of `docs/timed_race_test_plan.md`. The captures live in
 /// the gitignored `recordings/` folder, so the tests are skipped without them.
 void main() {
+  // The first real time race: Le Mans, 30', BMW M Hybrid V8, stops at the end
+  // of laps 3 and 5, flag at the end of lap 8. Committed in samplelogs/.
+  _timedRaceReplay(
+    name: 'Le Mans 30 minute time race',
+    capture: 'samplelogs/le_mans_30min_time_race.gt7log',
+    raceTime: const Duration(minutes: 30),
+    pitLaneTime: const Duration(seconds: 90),
+  );
+
   // Le Mans 1: 7 laps in 27'45", one stop. Run as a 25' race.
   _timedRaceReplay(
     name: 'Le Mans 1 as a 25 minute race',

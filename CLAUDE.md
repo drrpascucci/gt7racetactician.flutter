@@ -241,6 +241,7 @@ invarianti e plausibilità, mai valori esatti di fine gara.
 | `high_speedring_2` | 8 giri da 4322 m, **un rifornimento al giro 8 a 21 m dal traguardo** |
 | `session_1782835674099836` | 11 giri da 5340 m, nessuna sosta |
 | `session_1782834387699472` | vuoto — caso limite |
+| `le_mans_30min_time_race` | gara a tempo di 30', 8 giri da ~13,4 km, soste a fine giro 3 e 5 (rifornimenti a ~3 L/s) |
 
 ## Stato dei test
 

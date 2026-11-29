@@ -149,9 +149,30 @@ Step 1–5 fatti (vedi sotto); resta il 6.
   - Replay: nel giro dopo la bandiera la gara risulta chiusa su tutte e tre le simulazioni.
 - **Attenzione al `pitLaneTime`:** il default di 30 s è troppo basso per Le Mans, dove una sosta con rifornimento costa circa 90 s. Finché non c'è una sosta misurata, la stima vale quanto il valore impostato.
 
+## Gara reale (step 6) — 29/11/2026
+
+Le Mans, 30', BMW M Hybrid V8, cambiata al 100%, `pitLaneTime` 90 s.
+Registrazione tagliata al solo tratto di gara:
+`samplelogs/le_mans_30min_time_race.gt7log` (via `tool/trim_log.dart`).
+
+| Giro | App | Realtà |
+| --- | --- | --- |
+| 2 | sosta a fine giro 3, bandiera a fine giro 8 | bandiera a fine giro 8 (giro 8 iniziato a 27'39") |
+| 3 | BOX (51 L a bordo) | sosta |
+| box 1 | 70 L, barra P 70L | rifornito a 71 L |
+| 5 | BOX (46 L) | sosta |
+| box 2 | 83 L, barra P 83L | rifornito a 86 L |
+| 7–8 | STAY OUT, 0 soste | — |
+| dopo la bandiera | gara chiusa, UPDATING | giro di rientro |
+
+- **Carburante all'arrivo:** 15,8 L. Con gli 83 L richiesti sarebbero stati circa 13 L, poco più del mezzo giro di riserva (circa 11,75 L).
+- **Consumo:** circa 23,5 L al giro. **Portata del rifornimento:** circa 3 L/s, misurata su entrambe le soste.
+- **Nessun banner in corsia box.**
+- **Da sistemare:** al giro 2 STOPS REMAINING mostrava 1, mentre la barra mostrava 2 soste (P 71L e P 83L) e le soste reali sono state 2.
+- **Prima del test:** la PS aveva cambiato IP (DHCP). Va fatta sempre l'autodiscovery prima di avviare il relay.
+
 ## Limiti noti
 
 - La posizione del leader non è in telemetria: se il pilota è doppiato la gara
   finisce un giro prima della stima (il carburante avanza, nessun rischio).
-- La portata del rifornimento GT7 (litri/s) va misurata sui log: senza, il
-  tempo di sosta usa solo `pitLaneTime`.
+- La portata del rifornimento GT7 è di circa 3 L/s (misurata sulla gara del 29/11), ma il tempo di sosta usa ancora solo `pitLaneTime` o la perdita misurata.
