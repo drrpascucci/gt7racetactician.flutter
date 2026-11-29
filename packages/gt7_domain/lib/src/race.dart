@@ -45,7 +45,21 @@ class Race {
 
   final RaceOdometer odometer = RaceOdometer();
   late FuelConsumptionModel _fuel;
-  final StintPlanner _planner = const StintPlanner();
+  StintPlanner _planner = const StintPlanner();
+
+  /// Fuel kept in hand, in laps: at the line of the stop lap and on top of
+  /// every refuel total. Half a lap unless the driver sets otherwise.
+  double get fuelReserveLaps => _planner.pitLineReserveLaps;
+  set fuelReserveLaps(double value) {
+    if (value <= 0 || value == _planner.pitLineReserveLaps) return;
+    _planner = StintPlanner(
+      safetyMarginRatio: _planner.safetyMarginRatio,
+      refuelReserveLaps: value,
+      pitLineReserveLaps: value,
+      flagMarginLaps: _planner.flagMarginLaps,
+    );
+    _invalidatePlan();
+  }
   final int _consumptionWindowLaps;
 
   /// Laps averaged for lap-time estimates.
@@ -291,7 +305,9 @@ class Race {
   StintPlan _computePlan() {
     final key = '$lapsBehindCar:$lastRefuelLap';
     final plan = _plan(
-      latestFirstStopLap: key == _latchKey ? _latchedPitLap : null,
+      latestFirstStopLap: key == _latchKey && !isInPitLane
+          ? _latchedPitLap
+          : null,
       minFinalLap: _latchedFinalLap,
       minFinalLapHolds: _finalLatchLap == lapsBehindCar,
     );
@@ -301,8 +317,11 @@ class Race {
       _finalLatchLap = lapsBehindCar;
       _latchedFinalLap = (plan.finishMeters / trackLength).round();
     }
+    // In the lane the stop is the one under way ("this lap"): latching it
+    // would keep BOX on screen for the whole lap after leaving the box.
     final latched = _latchedPitLap;
-    if (plan.nextPitLap > 0 &&
+    if (!isInPitLane &&
+        plan.nextPitLap > 0 &&
         (key != _latchKey || latched == null || plan.nextPitLap < latched)) {
       _latchKey = key;
       _latchedPitLap = plan.nextPitLap;
@@ -649,6 +668,9 @@ class Race {
     if (isInPitLane != isInPit) {
       // The planned stops change shape: in the lane the stop is happening now.
       _invalidatePlan();
+      // Whatever was latched before the stop no longer applies.
+      _latchedPitLap = null;
+      _latchKey = null;
     }
     if (isInPit && !isInPitLane) {
       _pitEntryClockMs = raceClockMs;

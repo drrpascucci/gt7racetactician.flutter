@@ -110,7 +110,21 @@ In corsia box **nessun banner** (BOX THIS LAP, giri rimanenti, cambio vista).
 
 La sosta proposta è l'ultimo giro il cui traguardo si raggiunge con almeno
 mezzo giro di carburante; dentro un giro può solo anticipare, mai posticipare
-(evita lo sfarfallio quando il carburante è al limite).
+(evita lo sfarfallio quando il carburante è al limite). Il blocco non vale in
+corsia box e si azzera all'ingresso e all'uscita, altrimenti BOX resta a
+schermo dopo la sosta.
+
+La riserva (mezzo giro di default) si imposta in **Settings → Race →
+Reserve** (`AppConfig.fuelReservePercent`, 10–100% di un giro). Vale sia al
+traguardo del giro di sosta sia sui litri a fine rifornimento. A Le Mans una
+riserva di un quarto di giro avrebbe permesso una sola sosta invece di due.
+
+STOPS REMAINING è il numero di soste del piano (`StintPlan.pitStops`), cioè
+le stesse disegnate sulla barra.
+
+Dopo un rifornimento il consumo continua a usare quello misurato prima della
+sosta, finché l'auto non ha percorso un giro con il nuovo carburante: i primi
+metri in uscita dai box, da soli, facevano crollare l'autonomia di un terzo.
 
 ## Gare a tempo
 

@@ -27,6 +27,7 @@ void main() {
               targetRaceTime: Duration(minutes: 30),
               pitLaneTime: Duration(seconds: 42),
               shiftPercentage: 85,
+              fuelReservePercent: 30,
               manualPlaystationIp: ' 192.168.0.12 ',
             )
             .toJson(),
@@ -41,6 +42,7 @@ void main() {
       expect(service.config.targetRaceTime, const Duration(minutes: 30));
       expect(service.config.pitLaneTime, const Duration(seconds: 42));
       expect(service.config.shiftPercentage, 85);
+      expect(service.config.fuelReservePercent, 30);
       expect(service.config.normalizedManualPlaystationIp, '192.168.0.12');
     });
   });

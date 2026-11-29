@@ -21,6 +21,7 @@ class RaceSettingsPanelState extends State<RaceSettingsPanel> {
   late final TextEditingController _minutesController;
   late final TextEditingController _pitLaneController;
   late double _shiftPercentage;
+  late double _fuelReservePercent;
   late RaceType _raceType;
   late double _tyreColdMax;
   late double _tyreOptimalMax;
@@ -39,6 +40,7 @@ class RaceSettingsPanelState extends State<RaceSettingsPanel> {
       text: '${config.pitLaneTime.inSeconds}',
     );
     _shiftPercentage = config.shiftPercentage.toDouble().clamp(75.0, 100.0);
+    _fuelReservePercent = _clampReserve(config.fuelReservePercent);
     _raceType = config.raceType;
     _tyreColdMax = config.tyreColdMax.toDouble().clamp(40.0, 150.0);
     _tyreOptimalMax = config.tyreOptimalMax.toDouble().clamp(40.0, 150.0);
@@ -66,6 +68,9 @@ class RaceSettingsPanelState extends State<RaceSettingsPanel> {
       // Only resync slider when persisted value actually changed (not during drag)
       if (config.shiftPercentage != oldConfig.shiftPercentage) {
         _shiftPercentage = config.shiftPercentage.toDouble().clamp(75.0, 100.0);
+      }
+      if (config.fuelReservePercent != oldConfig.fuelReservePercent) {
+        _fuelReservePercent = _clampReserve(config.fuelReservePercent);
       }
       if (config.raceType != oldConfig.raceType) {
         _raceType = config.raceType;
@@ -197,6 +202,39 @@ class RaceSettingsPanelState extends State<RaceSettingsPanel> {
               ),
             ],
           ),
+          const SizedBox(height: Gt7Spacing.sm),
+          // Fuel kept in hand at the stop line and on every refuel total, in
+          // percent of one lap's burn.
+          Row(
+            children: [
+              SizedBox(
+                width: 56,
+                child: Text(
+                  'Reserve\n${_fuelReservePercent.round()}%',
+                  style: const TextStyle(fontSize: 11),
+                  textAlign: TextAlign.center,
+                ),
+              ),
+              Expanded(
+                child: Slider(
+                  value: _fuelReservePercent,
+                  min: AppConfig.minFuelReservePercent.toDouble(),
+                  max: AppConfig.maxFuelReservePercent.toDouble(),
+                  divisions:
+                      (AppConfig.maxFuelReservePercent -
+                          AppConfig.minFuelReservePercent) ~/
+                      5,
+                  onChanged: (v) => setState(() => _fuelReservePercent = v),
+                ),
+              ),
+            ],
+          ),
+          Text(
+            'Fuel reserve: ${_fuelReservePercent.round()}% of a lap at the stop line and on every refuel.',
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              color: context.gt7Theme.description,
+            ),
+          ),
           const SizedBox(height: Gt7Spacing.lg),
           Text('Tyre temperature thresholds', style: Theme.of(context).textTheme.titleSmall),
           const SizedBox(height: Gt7Spacing.xs),
@@ -325,6 +363,7 @@ class RaceSettingsPanelState extends State<RaceSettingsPanel> {
           ),
         ),
         shiftPercentage: _shiftPercentage.round(),
+        fuelReservePercent: _fuelReservePercent.round(),
         tyreColdMax: _tyreColdMax.round(),
         tyreOptimalMax: _tyreOptimalMax.round(),
         tyreHotMax: _tyreHotMax.round(),
@@ -339,6 +378,11 @@ class RaceSettingsPanelState extends State<RaceSettingsPanel> {
       context,
     ).showSnackBar(const SnackBar(content: Text('Race settings saved.')));
   }
+
+  double _clampReserve(int percent) => percent.toDouble().clamp(
+    AppConfig.minFuelReservePercent.toDouble(),
+    AppConfig.maxFuelReservePercent.toDouble(),
+  );
 
   int _readInt(String value, int fallback, {required int minimum}) {
     final parsed = int.tryParse(value.trim()) ?? fallback;

@@ -168,7 +168,16 @@ Registrazione tagliata al solo tratto di gara:
 - **Carburante all'arrivo:** 15,8 L. Con gli 83 L richiesti sarebbero stati circa 13 L, poco più del mezzo giro di riserva (circa 11,75 L).
 - **Consumo:** circa 23,5 L al giro. **Portata del rifornimento:** circa 3 L/s, misurata su entrambe le soste.
 - **Nessun banner in corsia box.**
-- **Da sistemare:** al giro 2 STOPS REMAINING mostrava 1, mentre la barra mostrava 2 soste (P 71L e P 83L) e le soste reali sono state 2.
+- **Problemi segnalati dal pilota e verificati sul replay** (corretti, vedi `test/le_mans_30min_next_stop_test.dart`):
+  - **STOPS REMAINING mostrava 1 prima della prima di due soste.** Il conteggio ignorava le riserve. Ora è il numero di soste del piano.
+  - **BOX appena usciti dalla prima sosta**, anche con 71 L a bordo. Le cause erano due:
+    - il blocco anti-sfarfallio aveva memorizzato la sosta in corso;
+    - il consumo veniva misurato su 150 m di ripartenza dai box.
+
+    Ora il blocco non vale in corsia box e il consumo tiene quello di prima della sosta per un giro.
+  - **BOX e STAY OUT alternati** nel primo chilometro dopo la seconda sosta: stessa causa.
+  - **Soste con circa un giro di carburante residuo:** è l'effetto della riserva di mezzo giro, che ha anche imposto una seconda sosta. La riserva è ora configurabile (Settings → Race → Reserve, default 50%).
+  - **UPDATING negli ultimi metri prima della bandiera:** l'auto era oltre la lunghezza pista misurata. Ora il riquadro resta su STAY OUT.
 - **Prima del test:** la PS aveva cambiato IP (DHCP). Va fatta sempre l'autodiscovery prima di avviare il relay.
 
 ## Limiti noti

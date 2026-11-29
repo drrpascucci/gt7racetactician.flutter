@@ -235,19 +235,33 @@ class StintPlanner {
       // distance left once their own time is paid. Of a stop already under
       // way (in the lane) only the part still ahead is charged: the clock is
       // paying for the rest.
+      // Stops are counted the way the plan lays them out (reserves
+      // included), so the time charged matches the stops the driver makes.
+      final traveled = completedLaps * trackLength + lapMeters;
       final rangeMeters = currentFuel / fuelPerMeter;
-      final metersPerTank = tankCapacity / fuelPerMeter;
       for (var stops = 0; stops <= 20; stops++) {
         final charged = boxNow && stops > 0
             ? (stops - 1) * pitStopTimeMs +
                   max(0.0, pitStopTimeMs - stopUnderWayMs)
             : stops * pitStopTimeMs;
         final meters = remainingFor(charged);
-        final needed = boxNow
-            ? (meters / metersPerTank).ceil()
-            : meters <= rangeMeters
+        final needed = !boxNow && meters <= rangeMeters
             ? 0
-            : ((meters - rangeMeters) / metersPerTank).ceil();
+            : _planPitStops(
+                traveledMeters: traveled,
+                finishMeters: traveled + meters,
+                trackLength: trackLength,
+                currentFuel: currentFuel,
+                fuelPerMeter: fuelPerMeter,
+                tankCapacity: tankCapacity,
+                firstStopLap: _stopLap(
+                  position: traveled,
+                  rangeMeters: rangeMeters,
+                  currentLap: completedLaps + 1,
+                  trackLength: trackLength,
+                ),
+                boxNow: boxNow,
+              ).length;
         remainingMeters = meters;
         if (needed <= stops) {
           break;
@@ -269,6 +283,16 @@ class StintPlanner {
         : traveledMeters + max(0.0, remainingMeters);
 
     if (remainingMeters <= 0 || fuelPerMeter <= 0 || tankCapacity <= 0) {
+      // The last metres of the final lap can read past the measured track
+      // length: nothing left to cover, but the race is still on and the
+      // driver must keep reading STAY OUT, not UPDATING.
+      final atTheFlag =
+          remainingMeters <= 0 &&
+          finishKnown &&
+          fuelPerMeter > 0 &&
+          (raceType == RaceType.timeRace
+              ? !timeRaceOver
+              : completedLaps < raceLaps);
       // No fuel strategy yet (or any more), but the race length is known and
       // still worth showing.
       return StintPlan(
@@ -279,7 +303,7 @@ class StintPlanner {
         remainingMeters: max(0.0, remainingMeters),
         rangeMeters: 0,
         suggestedRefuelLitres: 0,
-        finishesWithoutStopping: false,
+        finishesWithoutStopping: atTheFlag,
         traveledMeters: traveledMeters,
         finishMeters: finishMeters,
       );
@@ -374,11 +398,25 @@ class StintPlanner {
         ? -1
         : min(nextPitLap, (earliestMeters / trackLength).ceil());
 
+    final pitStops = _planPitStops(
+      traveledMeters: traveledMeters,
+      finishMeters: finishMeters,
+      trackLength: trackLength,
+      currentFuel: currentFuel,
+      fuelPerMeter: fuelPerMeter,
+      tankCapacity: tankCapacity,
+      firstStopLap: nextPitLap,
+      boxNow: boxNow,
+    );
+
     return StintPlan(
       stints: List<RaceStint>.unmodifiable(stints),
       nextPitLap: nextPitLap,
       earliestPitLap: earliestPitLap < completedLaps ? -1 : earliestPitLap,
-      remainingStops: remainingStops,
+      // The stops the driver will actually make, as drawn on the race bar:
+      // with the fuel reserves a full tank covers less than its capacity, so
+      // a count based on capacity alone came out one short.
+      remainingStops: pitStops.isNotEmpty ? pitStops.length : remainingStops,
       remainingMeters: remainingMeters,
       rangeMeters: rangeMeters,
       suggestedRefuelLitres: _suggestedRefuel(
@@ -389,16 +427,7 @@ class StintPlanner {
         tankCapacity: tankCapacity,
       ),
       finishesWithoutStopping: false,
-      pitStops: _planPitStops(
-        traveledMeters: traveledMeters,
-        finishMeters: finishMeters,
-        trackLength: trackLength,
-        currentFuel: currentFuel,
-        fuelPerMeter: fuelPerMeter,
-        tankCapacity: tankCapacity,
-        firstStopLap: nextPitLap,
-        boxNow: boxNow,
-      ),
+      pitStops: pitStops,
       traveledMeters: traveledMeters,
       finishMeters: finishMeters,
       refuelTargetLitres: refuelTargetLitres,

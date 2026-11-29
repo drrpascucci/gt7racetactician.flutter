@@ -16,8 +16,13 @@ class AppConfig {
     required this.tyreOptimalMax,
     required this.tyreHotMax,
     required this.viewMode,
+    this.fuelReservePercent = defaultFuelReservePercent,
     this.manualPlaystationIp,
   });
+
+  static const int defaultFuelReservePercent = 50;
+  static const int minFuelReservePercent = 10;
+  static const int maxFuelReservePercent = 100;
 
   const AppConfig.defaults()
     : trackName = 'Race session',
@@ -32,6 +37,7 @@ class AppConfig {
       tyreOptimalMax = 80,
       tyreHotMax = 90,
       viewMode = DashboardViewMode.tablet,
+      fuelReservePercent = defaultFuelReservePercent,
       manualPlaystationIp = null;
 
   final String trackName;
@@ -50,6 +56,11 @@ class AppConfig {
   /// Tyre temp (°C) below which tyre is considered hot (yellow). Above = overheated (red).
   final int tyreHotMax;
   final DashboardViewMode viewMode;
+
+  /// Fuel kept in hand, as a percentage of one lap's burn: at the line of the
+  /// lap proposed for a stop (otherwise the stop moves a lap earlier) and on
+  /// top of every refuel total.
+  final int fuelReservePercent;
   final String? manualPlaystationIp;
 
   String? get normalizedManualPlaystationIp {
@@ -75,6 +86,7 @@ class AppConfig {
     int? tyreOptimalMax,
     int? tyreHotMax,
     DashboardViewMode? viewMode,
+    int? fuelReservePercent,
     String? manualPlaystationIp,
     bool clearManualPlaystationIp = false,
   }) {
@@ -92,6 +104,7 @@ class AppConfig {
       tyreOptimalMax: tyreOptimalMax ?? this.tyreOptimalMax,
       tyreHotMax: tyreHotMax ?? this.tyreHotMax,
       viewMode: viewMode ?? this.viewMode,
+      fuelReservePercent: fuelReservePercent ?? this.fuelReservePercent,
       manualPlaystationIp: clearManualPlaystationIp
           ? null
           : manualPlaystationIp ?? this.manualPlaystationIp,
@@ -112,6 +125,7 @@ class AppConfig {
       'tyreOptimalMax': tyreOptimalMax,
       'tyreHotMax': tyreHotMax,
       'viewMode': viewMode.name,
+      'fuelReservePercent': fuelReservePercent,
       'manualPlaystationIp': normalizedManualPlaystationIp,
     };
   }
@@ -164,6 +178,11 @@ class AppConfig {
         (v) => v.name == json['viewMode'],
         orElse: () => defaults.viewMode,
       ),
+      fuelReservePercent: _readInt(
+        json['fuelReservePercent'],
+        defaults.fuelReservePercent,
+        minimum: minFuelReservePercent,
+      ).clamp(minFuelReservePercent, maxFuelReservePercent),
       manualPlaystationIp: (json['manualPlaystationIp'] as String?)?.trim(),
     );
   }
