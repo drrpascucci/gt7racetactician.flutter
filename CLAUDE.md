@@ -227,6 +227,32 @@ Il filtro sui `packetId` dell'app scarta i pacchetti con ID più basso
 dell'ultimo visto: se un replay riparte da capo, riavvia l'app (o STOP/START)
 prima di rilanciarlo, altrimenti la dashboard resta ferma.
 
+## Distribuzione su Firebase App Tester
+
+Le build per i test sul telefono si pubblicano su Firebase App Distribution
+(progetto `gt7-race-tactician`) con `scripts/publish_apptester.ps1`: compila
+l'APK release, lo carica con la Firebase CLI e lo assegna ai tester. L'app id
+viene da `android/app/google-services.json`.
+
+```powershell
+.\scripts\publish_apptester.ps1 -Testers "<email>" -ReleaseNotes "..."
+```
+
+- `-SkipBuild` carica l'APK già in `build/app/outputs/flutter-apk/` senza
+  ricompilare; `-Groups` assegna a gruppi di tester (oggi non ce ne sono: il
+  tester è l'utente, per email).
+- **Senza tester né gruppi la build arriva a nessuno** finché non la si
+  assegna dalla console.
+- **Pubblicare distribuisce la build: farlo solo su richiesta dell'utente.**
+- Prima di una nuova build alzare il build number in `pubspec.yaml` (`+2`,
+  `+3`…): con lo stesso numero sul telefono le release non si distinguono.
+- La release è firmata con la chiave debug (`android/app/build.gradle.kts`):
+  un APK firmato altrove non si installa sopra.
+- Requisiti, già installati su questo PC: Node.js LTS (winget) e
+  `npm install -g firebase-tools`, con `firebase login` fatto una volta
+  dall'utente (l'accesso non si può automatizzare). Una shell aperta prima
+  dell'installazione non vede `firebase`: lo script ricarica il `PATH`.
+
 ## Portrait
 
 In verticale la dashboard usa `PortraitDashboard` (box due per riga, gomme a
