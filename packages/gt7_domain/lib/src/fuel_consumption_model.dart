@@ -20,9 +20,21 @@ class FuelConsumptionModel {
   /// Below this the measured segment is too short for a stable rate.
   static const double _minimumSegmentMeters = 150;
 
+  /// Fresh metres after a refuel before the burn measured before the stop is
+  /// let go (at the next lap line past this distance).
+  static const double _carryMeters = 2000;
+
   final int windowLaps;
 
   final List<_FuelAnchor> _anchors = <_FuelAnchor>[];
+
+  /// Litres and metres of the window measured before the last refuel. They
+  /// stay in the average until the car has run a lap on the new fuel: right
+  /// after a stop the fresh segment is a few hundred metres of hard
+  /// acceleration out of the pits, and on its own it made the range drop by a
+  /// third (Le Mans, 29/11: BOX shown right after leaving the box).
+  double _carriedUsed = 0;
+  double _carriedMeters = 0;
   double _currentFuel = 0;
   double _currentMeters = 0;
   double _lastKnownFuelPerMeter = 0;
@@ -44,8 +56,8 @@ class FuelConsumptionModel {
       return _lastKnownFuelPerMeter;
     }
 
-    final meters = _currentMeters - anchor.meters;
-    final used = anchor.fuel - _currentFuel;
+    final meters = _currentMeters - anchor.meters + _carriedMeters;
+    final used = anchor.fuel - _currentFuel + _carriedUsed;
     if (meters < _minimumSegmentMeters || used <= 0) {
       return _lastKnownFuelPerMeter;
     }
@@ -100,9 +112,20 @@ class FuelConsumptionModel {
     final startedRefuelling = rising && !_refuellingNow;
 
     if (rising) {
-      // Preserve the rate measured before the stop; the tank is being filled,
-      // so every historical anchor is now meaningless.
+      // Preserve the burn measured before the stop; the tank is being filled,
+      // so every historical anchor is now meaningless as a fuel reading.
       _lastKnownFuelPerMeter = fuelPerMeter;
+      final anchor = _windowAnchor();
+      if (anchor != null) {
+        final meters = _currentMeters - anchor.meters + _carriedMeters;
+        final used = anchor.fuel - _currentFuel + _carriedUsed;
+        // Only the first rising sample sees the stint; later ones measure the
+        // few centimetres since the previous sample and keep the carry.
+        if (meters >= _minimumSegmentMeters && used > 0) {
+          _carriedMeters = meters;
+          _carriedUsed = used;
+        }
+      }
       _anchors
         ..clear()
         ..add(_FuelAnchor(lapNumber: -1, meters: odometerMeters, fuel: fuel));
@@ -127,6 +150,12 @@ class FuelConsumptionModel {
     required double odometerMeters,
     required double fuel,
   }) {
+    if (_carriedMeters > 0 &&
+        _anchors.isNotEmpty &&
+        odometerMeters - _anchors.first.meters >= _carryMeters) {
+      _carriedMeters = 0;
+      _carriedUsed = 0;
+    }
     _anchors.add(
       _FuelAnchor(lapNumber: lapNumber, meters: odometerMeters, fuel: fuel),
     );
@@ -150,6 +179,8 @@ class FuelConsumptionModel {
     _currentFuel = 0;
     _currentMeters = 0;
     _lastKnownFuelPerMeter = 0;
+    _carriedMeters = 0;
+    _carriedUsed = 0;
     _hasReading = false;
     _refuellingNow = false;
   }

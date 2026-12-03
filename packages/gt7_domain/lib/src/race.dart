@@ -45,7 +45,21 @@ class Race {
 
   final RaceOdometer odometer = RaceOdometer();
   late FuelConsumptionModel _fuel;
-  final StintPlanner _planner = const StintPlanner();
+  StintPlanner _planner = const StintPlanner();
+
+  /// Fuel kept in hand, in laps: at the line of the stop lap and on top of
+  /// every refuel total. Half a lap unless the driver sets otherwise.
+  double get fuelReserveLaps => _planner.pitLineReserveLaps;
+  set fuelReserveLaps(double value) {
+    if (value <= 0 || value == _planner.pitLineReserveLaps) return;
+    _planner = StintPlanner(
+      safetyMarginRatio: _planner.safetyMarginRatio,
+      refuelReserveLaps: value,
+      pitLineReserveLaps: value,
+      flagMarginLaps: _planner.flagMarginLaps,
+    );
+    _invalidatePlan();
+  }
   final int _consumptionWindowLaps;
 
   /// Laps averaged for lap-time estimates.
@@ -54,6 +68,40 @@ class Race {
   FuelConsumptionModel get fuelModel => _fuel;
 
   int lastRefuelLap = 0;
+
+  /// Game lap numbers during which the car was in the pit lane. A stop that
+  /// crosses the line marks both laps.
+  final Set<int> pitLaps = <int>{};
+
+  /// Race clock and odometer when the car entered the pit lane.
+  double _pitEntryClockMs = 0;
+  double _pitEntryMeters = 0;
+
+  /// Running time of the lap in progress, or null on a lap with a pit stop,
+  /// where the time says nothing about how far round the car is.
+  double? get _currentLapTimeForProjection {
+    if (laps.isEmpty) {
+      return null;
+    }
+    final lap = laps.last;
+    if (lap.complete || lap.lapNumber < 1 || pitLaps.contains(lap.lapNumber)) {
+      return null;
+    }
+    return lap.lapTimeMs;
+  }
+
+  /// Time lost so far on the stop under way: the time spent in the lane
+  /// minus what a racing lap would have taken over the same distance.
+  double get _pitLossSoFarMs {
+    if (!isInPitLane || trackLength <= 0) {
+      return 0;
+    }
+    final spent = raceClockMs - _pitEntryClockMs;
+    final meters = odometer.totalMeters - _pitEntryMeters;
+    final racing = meters / trackLength * avgLapTimeMs();
+    return max(0.0, spent - racing);
+  }
+
   int _lastEventLap = -1;
   int _lastEventPosition = -1;
   double _lastEventFuel = -1;
@@ -120,6 +168,12 @@ class Race {
   /// starts afresh.
   int? _latchedPitLap;
   String? _latchKey;
+
+  /// Latest flag lap estimated in a time race, and the lap it was set on.
+  /// Within a lap the estimate may only move later, which errs on the side
+  /// of fuel; on a new lap it moves earlier only past a hysteresis band.
+  int? _latchedFinalLap;
+  int? _finalLatchLap;
   bool _wasRefuelling = false;
 
   /// Number of times the plan has been rebuilt. Exposed for tests and
@@ -251,10 +305,23 @@ class Race {
   StintPlan _computePlan() {
     final key = '$lapsBehindCar:$lastRefuelLap';
     final plan = _plan(
-      latestFirstStopLap: key == _latchKey ? _latchedPitLap : null,
+      latestFirstStopLap: key == _latchKey && !isInPitLane
+          ? _latchedPitLap
+          : null,
+      minFinalLap: _latchedFinalLap,
+      minFinalLapHolds: _finalLatchLap == lapsBehindCar,
     );
+    if (raceType == RaceType.timeRace &&
+        plan.finishMeters > 0 &&
+        trackLength > 0) {
+      _finalLatchLap = lapsBehindCar;
+      _latchedFinalLap = (plan.finishMeters / trackLength).round();
+    }
+    // In the lane the stop is the one under way ("this lap"): latching it
+    // would keep BOX on screen for the whole lap after leaving the box.
     final latched = _latchedPitLap;
-    if (plan.nextPitLap > 0 &&
+    if (!isInPitLane &&
+        plan.nextPitLap > 0 &&
         (key != _latchKey || latched == null || plan.nextPitLap < latched)) {
       _latchKey = key;
       _latchedPitLap = plan.nextPitLap;
@@ -262,12 +329,16 @@ class Race {
     return plan;
   }
 
-  StintPlan _plan({int? latestFirstStopLap}) {
+  StintPlan _plan({
+    int? latestFirstStopLap,
+    int? minFinalLap,
+    bool minFinalLapHolds = true,
+  }) {
     return _planner.plan(
       raceType: raceType,
       raceLaps: raceLaps,
       raceTimeMs: raceTimeMs,
-      elapsedTimeMs: elapsedTimeMs(),
+      elapsedTimeMs: raceClockMs,
       completedLaps: lapsBehindCar,
       currentStintStartLap: max(lastRefuelLap, 1),
       trackLength: trackLength,
@@ -276,7 +347,12 @@ class Race {
       tankCapacity: tankCapacity,
       fuelPerMeter: fuelPerMeter,
       avgLapTimeMs: avgLapTimeMs(),
+      pitStopTimeMs: pitStopTimeMs,
+      stopUnderWayMs: _pitLossSoFarMs,
+      currentLapTimeMs: _currentLapTimeForProjection,
       latestFirstStopLap: latestFirstStopLap,
+      minFinalLap: minFinalLap,
+      minFinalLapHolds: minFinalLapHolds,
       boxNow: isInPitLane,
     );
   }
@@ -349,6 +425,9 @@ class Race {
     // Crossing the line moves the lap the driver is told to pit on, so the
     // plan must be rebuilt now rather than at the next distance threshold.
     _invalidatePlan();
+    if (isInPitLane && lap.lapNumber > 0) {
+      pitLaps.add(lap.lapNumber);
+    }
     odometer.startLap(lap.lapNumber);
     _fuel.onLapStarted(
       lapNumber: lap.lapNumber,
@@ -394,6 +473,57 @@ class Race {
   List<RaceLap> get _completedRacingLaps =>
       laps.where((lap) => lap.complete && lap.lapNumber > 0).toList();
 
+  /// Race clock: the elapsed time GT7 shows in a timed race, with the lap in
+  /// progress and pit stops included.
+  ///
+  /// Completed laps use the game's own lap times, the lap in progress the 60 Hz
+  /// packet counter, so a paused game or a sped-up replay does not skew it the
+  /// way a wall clock would. Checked frame by frame against the on-screen
+  /// timer (docs/timed_race_test_plan.md): GT7 starts counting with its lap 1
+  /// timer, up to 2 s after the lap counter turns to 1, so on lap 1 this clock
+  /// runs that much ahead and falls back to the exact value at the line. A
+  /// session joined mid-race misses the laps run before it.
+  double get raceClockMs {
+    var total = 0.0;
+    for (final lap in laps) {
+      if (lap.lapNumber > 0 && lap.lapTimeMs > 0) {
+        total += lap.lapTimeMs;
+      }
+    }
+    return total;
+  }
+
+  /// Time a pit stop costs against a clean lap.
+  ///
+  /// Measured on the last stop once the car is back racing: the laps it
+  /// touched, minus as many clean laps. Before that, the configured
+  /// [pitLaneTimeMs].
+  double get pitStopTimeMs {
+    final avg = avgLapTimeMs();
+    final completed = _completedRacingLaps;
+    final stopLaps = completed
+        .where((lap) => pitLaps.contains(lap.lapNumber))
+        .toList();
+    if (avg <= 0 || stopLaps.isEmpty) {
+      return pitLaneTimeMs;
+    }
+    final group = <RaceLap>[stopLaps.last];
+    for (var i = stopLaps.length - 2; i >= 0; i--) {
+      if (stopLaps[i].lapNumber != group.last.lapNumber - 1) {
+        break;
+      }
+      group.add(stopLaps[i]);
+    }
+    // The stop must be over: the lap after it is under way and clean.
+    final after = _lapForNumber(stopLaps.last.lapNumber + 1);
+    if (after == null || pitLaps.contains(after.lapNumber)) {
+      return pitLaneTimeMs;
+    }
+    final spent = group.fold<double>(0, (sum, lap) => sum + lap.lapTimeMs);
+    final loss = spent - avg * group.length;
+    return loss > 0 ? loss : pitLaneTimeMs;
+  }
+
   /// Total time of completed laps.
   ///
   /// When [upToLapNumber] is set, only laps up to that number count. When
@@ -415,8 +545,17 @@ class Race {
   ///
   /// Defaults to [lapTimeWindowLaps] so a drying or wetting track shifts the
   /// estimate quickly; pass `windowLaps: 0` for a whole-race average.
+  ///
+  /// Laps with a pit stop are left out while clean laps exist: their time is
+  /// the pit loss, charged separately, and would make the car look slower.
   double avgLapTimeMs({int upToLapNumber = -1, int? windowLaps}) {
     var candidates = _completedRacingLaps;
+    final clean = candidates
+        .where((lap) => !pitLaps.contains(lap.lapNumber))
+        .toList();
+    if (clean.isNotEmpty) {
+      candidates = clean;
+    }
     if (upToLapNumber >= 0) {
       candidates = candidates
           .where((lap) => lap.lapNumber <= upToLapNumber)
@@ -509,6 +648,7 @@ class Race {
     odometer.reset();
     _fuel = FuelConsumptionModel(windowLaps: _consumptionWindowLaps);
     lastRefuelLap = 0;
+    pitLaps.clear();
     _lastEventLap = -1;
     _lastEventPosition = -1;
     _lastEventFuel = -1;
@@ -519,6 +659,8 @@ class Race {
     _wasRefuelling = false;
     _latchedPitLap = null;
     _latchKey = null;
+    _latchedFinalLap = null;
+    _finalLatchLap = null;
     _invalidatePlan();
   }
 
@@ -530,10 +672,20 @@ class Race {
     if (isInPitLane != isInPit) {
       // The planned stops change shape: in the lane the stop is happening now.
       _invalidatePlan();
+      // Whatever was latched before the stop no longer applies.
+      _latchedPitLap = null;
+      _latchKey = null;
+    }
+    if (isInPit && !isInPitLane) {
+      _pitEntryClockMs = raceClockMs;
+      _pitEntryMeters = odometer.totalMeters;
     }
     isInPitLane = isInPit;
     if (isInPit) {
       odometer.markPitStopInCurrentLap();
+      if (lapNumber > 0) {
+        pitLaps.add(lapNumber);
+      }
     }
     _eventController.add(PitLaneEvent(lapNumber, fuelLevel, isInPit));
   }

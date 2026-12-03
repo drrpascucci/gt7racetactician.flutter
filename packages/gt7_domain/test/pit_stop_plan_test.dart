@@ -29,6 +29,42 @@ void main() {
     );
   }
 
+  group('Le Mans 30 minute race (29/11), from the lap 2 line', () {
+    // 8 laps of 13.4 km at 23.4 l a lap, 76.4 l on board, 100 l tank.
+    StintPlan leMans(StintPlanner planner) => planner.plan(
+      raceType: RaceType.lapRace,
+      raceLaps: 8,
+      raceTimeMs: 0,
+      elapsedTimeMs: 0,
+      completedLaps: 1,
+      currentStintStartLap: 1,
+      trackLength: 13400,
+      lapMeters: 0,
+      currentFuel: 76.4,
+      tankCapacity: 100,
+      fuelPerMeter: 23.4 / 13400,
+      avgLapTimeMs: 225000,
+    );
+
+    test('counts the stops the race bar shows', () {
+      // Half a lap of reserve: the stop moves to lap 3 and a second one is
+      // needed. STOPS REMAINING read 1 while the bar showed both.
+      final plan = leMans(planner);
+      expect(plan.pitStops.map((s) => s.lap), [3, 5]);
+      expect(plan.remainingStops, 2);
+    });
+
+    test('a quarter-lap reserve does it in one stop', () {
+      final plan = leMans(
+        const StintPlanner(refuelReserveLaps: 0.25, pitLineReserveLaps: 0.25),
+      );
+      expect(plan.nextPitLap, 4);
+      expect(plan.pitStops, hasLength(1));
+      expect(plan.remainingStops, 1);
+      expect(plan.pitStops.single.fuelAfterRefuelLitres, closeTo(99.45, 0.1));
+    });
+  });
+
   group('race distance', () {
     test('measures car and flag from the lap 1 start line', () {
       final plan = lapRace(
@@ -147,6 +183,9 @@ void main() {
       final first = plan.pitStops.first;
       expect(first.raceMeters, closeTo(plan.traveledMeters, 1e-6));
       expect(first.lap, 4);
+      // The driver is on lap 5: NEXT STOP must read BOX, not a lap already
+      // behind the car.
+      expect(plan.nextPitLap, 5);
     });
 
     test('time races estimate the flag from the average lap', () {
@@ -162,10 +201,11 @@ void main() {
         currentFuel: 50,
         tankCapacity: 100,
         fuelPerMeter: 0.005,
-        avgLapTimeMs: 90000,
+        avgLapTimeMs: 90500,
       );
 
-      // 60 min / 1.5 min = 40 laps.
+      // 60 min / 90.5 s = 39.8 laps: the clock runs out on lap 40, which is
+      // the last one.
       expect(plan.finishMeters, closeTo(40 * 3000, 1e-6));
       expect(plan.pitStops, isNotEmpty);
       expect(plan.pitStops.last.raceMeters, lessThan(plan.finishMeters));

@@ -21,6 +21,7 @@ class RaceSettingsPanelState extends State<RaceSettingsPanel> {
   late final TextEditingController _minutesController;
   late final TextEditingController _pitLaneController;
   late double _shiftPercentage;
+  late double _fuelReservePercent;
   late RaceType _raceType;
   late double _tyreColdMax;
   late double _tyreOptimalMax;
@@ -39,6 +40,7 @@ class RaceSettingsPanelState extends State<RaceSettingsPanel> {
       text: '${config.pitLaneTime.inSeconds}',
     );
     _shiftPercentage = config.shiftPercentage.toDouble().clamp(75.0, 100.0);
+    _fuelReservePercent = _clampReserve(config.fuelReservePercent);
     _raceType = config.raceType;
     _tyreColdMax = config.tyreColdMax.toDouble().clamp(40.0, 150.0);
     _tyreOptimalMax = config.tyreOptimalMax.toDouble().clamp(40.0, 150.0);
@@ -67,6 +69,9 @@ class RaceSettingsPanelState extends State<RaceSettingsPanel> {
       if (config.shiftPercentage != oldConfig.shiftPercentage) {
         _shiftPercentage = config.shiftPercentage.toDouble().clamp(75.0, 100.0);
       }
+      if (config.fuelReservePercent != oldConfig.fuelReservePercent) {
+        _fuelReservePercent = _clampReserve(config.fuelReservePercent);
+      }
       if (config.raceType != oldConfig.raceType) {
         _raceType = config.raceType;
       }
@@ -92,212 +97,288 @@ class RaceSettingsPanelState extends State<RaceSettingsPanel> {
     super.dispose();
   }
 
+  /// Width from which fields and sliders share rows: a phone in landscape.
+  static const double _wideLayoutMinWidth = 600;
+
   @override
   Widget build(BuildContext context) {
     return Gt7Panel(
       subtitle: 'Tune the race target, pit assumptions and shift point.',
       title: '',
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          TextField(
-            controller: _trackController,
-            textInputAction: TextInputAction.next,
-            decoration: const InputDecoration(
-              labelText: 'Track name',
-            ),
-          ),
-          const SizedBox(height: Gt7Spacing.md),
-          DropdownButtonFormField<RaceType>(
-            initialValue: _raceType,
-            dropdownColor: Colors.black,
-            decoration: const InputDecoration(
-              labelText: 'Race type',
-            ),
-            items: RaceType.values
-                .where((value) => value != RaceType.undefined)
-                .map(
-                  (value) => DropdownMenuItem(
-                    value: value,
-                    child: Text(raceTypeLabel(value)),
-                  ),
-                )
-                .toList(growable: false),
-            onChanged: (value) {
-              if (value == null) {
-                return;
-              }
-              setState(() {
-                _raceType = value;
-              });
-            },
-          ),
-          const SizedBox(height: Gt7Spacing.md),
-          Row(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final wide = constraints.maxWidth >= _wideLayoutMinWidth;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(
-                child: TextField(
-                  controller: _lapsController,
-                  keyboardType: TextInputType.number,
-                  decoration:  InputDecoration(
-                    labelText: _raceType == RaceType.timeRace
-                        ? 'Target laps'
-                        : 'Total laps',
-                  ),
+              _row([
+                (flex: 3, child: _trackField()),
+                (flex: 2, child: _raceTypeField()),
+              ]),
+              const SizedBox(height: Gt7Spacing.md),
+              if (wide) ...[
+                _row([
+                  (flex: 1, child: _lapsField()),
+                  (flex: 1, child: _minutesField()),
+                  (flex: 1, child: _pitLaneField()),
+                ]),
+                const SizedBox(height: Gt7Spacing.sm),
+                _row(crossAxisAlignment: CrossAxisAlignment.start, [
+                  (flex: 1, child: _shiftSetting()),
+                  (flex: 1, child: _reserveSetting()),
+                ]),
+              ] else ...[
+                _row([
+                  (flex: 1, child: _lapsField()),
+                  (flex: 1, child: _minutesField()),
+                ]),
+                const SizedBox(height: Gt7Spacing.md),
+                _row(crossAxisAlignment: CrossAxisAlignment.start, [
+                  (flex: 1, child: _pitLaneField()),
+                  (flex: 1, child: _shiftSetting()),
+                ]),
+                const SizedBox(height: Gt7Spacing.sm),
+                _reserveSetting(),
+              ],
+              const SizedBox(height: Gt7Spacing.lg),
+              Text(
+                'Tyre temperature thresholds',
+                style: Theme.of(context).textTheme.titleSmall,
+              ),
+              const SizedBox(height: Gt7Spacing.xs),
+              Text(
+                'Cold < ${_tyreColdMax.round()}° ≤ Optimal < ${_tyreOptimalMax.round()}° ≤ Hot < ${_tyreHotMax.round()}° ≤ Overheated',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: context.gt7Theme.description,
                 ),
               ),
-              const SizedBox(width: Gt7Spacing.md),
-              Expanded(
-                child: TextField(
-                  controller: _minutesController,
-                  decoration: InputDecoration(
-                    labelText: _raceType == RaceType.timeRace
-                        ? 'Total minutes (mm:ss)'
-                        : 'Target minutes (mm:ss)',
-                  ),
-                ),
-              ),
+              const SizedBox(height: Gt7Spacing.sm),
+              if (wide)
+                _row([
+                  (flex: 2, child: _optimalRangeSlider()),
+                  (flex: 1, child: _overheatedSlider()),
+                ])
+              else ...[
+                _optimalRangeSlider(),
+                _overheatedSlider(),
+              ],
             ],
-          ),
-          const SizedBox(height: Gt7Spacing.md),
-          Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: _pitLaneController,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(
-                    labelText: 'Pit lane seconds',
-                  ),
-                ),
-              ),
-              const SizedBox(width: Gt7Spacing.md),
-              Expanded(
-                child: Row(
-                  children: [
-                    SizedBox(
-                      width: 56,
-                      child: Text(
-                        'Shift\n${_shiftPercentage.round()}%',
-                        style: const TextStyle(fontSize: 11),
-                        textAlign: TextAlign.center,
-                      ),
-                    ),
-                    Expanded(
-                      child: Slider(
-                        value: _shiftPercentage.clamp(75.0, 100.0),
-                        min: 75,
-                        max: 100,
-                        divisions: 25,
-                        onChanged: (v) => setState(() => _shiftPercentage = v),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: Gt7Spacing.lg),
-          Text('Tyre temperature thresholds', style: Theme.of(context).textTheme.titleSmall),
-          const SizedBox(height: Gt7Spacing.xs),
-          Text(
-            'Cold < ${_tyreColdMax.round()}° ≤ Optimal < ${_tyreOptimalMax.round()}° ≤ Hot < ${_tyreHotMax.round()}° ≤ Overheated',
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: context.gt7Theme.description,
-            ),
-          ),
-          const SizedBox(height: Gt7Spacing.sm),
-          Row(
-            children: [
-              SizedBox(
-                width: 56,
-                child: Text(
-                  'Cold\n${_tyreColdMax.round()}°',
-                  style: const TextStyle(color: Color(0xFF1E88E5), fontSize: 11),
-                  textAlign: TextAlign.center,
-                ),
-              ),
-              Expanded(
-                child: Slider(
-                  value: _tyreColdMax.clamp(40.0, 150.0),
-                  min: 40,
-                  max: 150,
-                  divisions: 110,
-                  onChanged: (v) => setState(() {
-                    _tyreColdMax = v;
-                    if (_tyreOptimalMax < _tyreColdMax + 5) {
-                      _tyreOptimalMax = _tyreColdMax + 5;
-                    }
-                    if (_tyreHotMax < _tyreOptimalMax + 5) {
-                      _tyreHotMax = _tyreOptimalMax + 5;
-                    }
-                  }),
-                ),
-              ),
-            ],
-          ),
-          Row(
-            children: [
-              SizedBox(
-                width: 56,
-                child: Text(
-                  'Optimal\n${_tyreOptimalMax.round()}°',
-                  style: const TextStyle(color: Color(0xFF43A047), fontSize: 11),
-                  textAlign: TextAlign.center,
-                ),
-              ),
-              Expanded(
-                child: Slider(
-                  value: _tyreOptimalMax.clamp(40.0, 150.0),
-                  min: 40,
-                  max: 150,
-                  divisions: 110,
-                  onChanged: (v) => setState(() {
-                    _tyreOptimalMax = v;
-                    if (_tyreColdMax > _tyreOptimalMax - 5) {
-                      _tyreColdMax = _tyreOptimalMax - 5;
-                    }
-                    if (_tyreHotMax < _tyreOptimalMax + 5) {
-                      _tyreHotMax = _tyreOptimalMax + 5;
-                    }
-                  }),
-                ),
-              ),
-            ],
-          ),
-          Row(
-            children: [
-              SizedBox(
-                width: 56,
-                child: Text(
-                  'Hot\n${_tyreHotMax.round()}°',
-                  style: const TextStyle(color: Color(0xFFFDD835), fontSize: 11),
-                  textAlign: TextAlign.center,
-                ),
-              ),
-              Expanded(
-                child: Slider(
-                  value: _tyreHotMax.clamp(40.0, 150.0),
-                  min: 40,
-                  max: 150,
-                  divisions: 110,
-                  onChanged: (v) => setState(() {
-                    _tyreHotMax = v;
-                    if (_tyreOptimalMax > _tyreHotMax - 5) {
-                      _tyreOptimalMax = _tyreHotMax - 5;
-                    }
-                    if (_tyreColdMax > _tyreOptimalMax - 5) {
-                      _tyreColdMax = _tyreOptimalMax - 5;
-                    }
-                  }),
-                ),
-              ),
-            ],
-          ),
-        ],
+          );
+        },
       ),
     );
   }
+
+  /// Lays [cells] side by side, sharing the width by their flex.
+  Widget _row(
+    List<({int flex, Widget child})> cells, {
+    CrossAxisAlignment crossAxisAlignment = CrossAxisAlignment.center,
+  }) {
+    final children = <Widget>[];
+    for (final cell in cells) {
+      if (children.isNotEmpty) {
+        children.add(const SizedBox(width: Gt7Spacing.md));
+      }
+      children.add(Expanded(flex: cell.flex, child: cell.child));
+    }
+    return Row(crossAxisAlignment: crossAxisAlignment, children: children);
+  }
+
+  /// A setting with its explanation written underneath.
+  Widget _withHelp(Widget setting, String help) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      setting,
+      Text(
+        help,
+        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+          color: context.gt7Theme.description,
+        ),
+      ),
+    ],
+  );
+
+  Widget _shiftSetting() => _withHelp(
+    _shiftSlider(),
+    'Percentage of max RPM to use to reduce fuel consumption',
+  );
+
+  Widget _reserveSetting() => _withHelp(
+    _reserveSlider(),
+    'Fuel reserve: ${_fuelReservePercent.round()}% of a lap at the stop line and on every refuel.',
+  );
+
+  Widget _trackField() => TextField(
+    controller: _trackController,
+    textInputAction: TextInputAction.next,
+    decoration: const InputDecoration(labelText: 'Track name'),
+  );
+
+  Widget _raceTypeField() => DropdownButtonFormField<RaceType>(
+    initialValue: _raceType,
+    isExpanded: true,
+    dropdownColor: Colors.black,
+    decoration: const InputDecoration(labelText: 'Race type'),
+    items: RaceType.values
+        .where((value) => value != RaceType.undefined)
+        .map(
+          (value) => DropdownMenuItem(
+            value: value,
+            child: Text(raceTypeLabel(value)),
+          ),
+        )
+        .toList(growable: false),
+    onChanged: (value) {
+      if (value == null) {
+        return;
+      }
+      setState(() {
+        _raceType = value;
+      });
+    },
+  );
+
+  Widget _lapsField() => TextField(
+    controller: _lapsController,
+    keyboardType: TextInputType.number,
+    decoration: InputDecoration(
+      labelText: _raceType == RaceType.timeRace ? 'Target laps' : 'Total laps',
+    ),
+  );
+
+  Widget _minutesField() => TextField(
+    controller: _minutesController,
+    decoration: InputDecoration(
+      labelText: _raceType == RaceType.timeRace
+          ? 'Total minutes (mm:ss)'
+          : 'Target minutes (mm:ss)',
+    ),
+  );
+
+  Widget _pitLaneField() => TextField(
+    controller: _pitLaneController,
+    keyboardType: TextInputType.number,
+    decoration: const InputDecoration(labelText: 'Pit lane seconds'),
+  );
+
+  /// A slider with its value written beside it.
+  Widget _labeledSlider({
+    required String label,
+    Color? color,
+    required double value,
+    required double min,
+    required double max,
+    required int divisions,
+    required ValueChanged<double> onChanged,
+  }) {
+    return Row(
+      children: [
+        SizedBox(
+          width: 56,
+          child: Text(
+            label,
+            style: TextStyle(color: color, fontSize: 11),
+            textAlign: TextAlign.center,
+          ),
+        ),
+        Expanded(
+          child: Slider(
+            value: value.clamp(min, max),
+            min: min,
+            max: max,
+            divisions: divisions,
+            onChanged: onChanged,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _shiftSlider() => _labeledSlider(
+    label: 'Shift\n${_shiftPercentage.round()}%',
+    value: _shiftPercentage,
+    min: 75,
+    max: 100,
+    divisions: 25,
+    onChanged: (v) => setState(() => _shiftPercentage = v),
+  );
+
+  // Fuel kept in hand at the stop line and on every refuel total, in percent
+  // of one lap's burn.
+  Widget _reserveSlider() => _labeledSlider(
+    label: 'Reserve\n${_fuelReservePercent.round()}%',
+    value: _fuelReservePercent,
+    min: AppConfig.minFuelReservePercent.toDouble(),
+    max: AppConfig.maxFuelReservePercent.toDouble(),
+    divisions:
+        (AppConfig.maxFuelReservePercent - AppConfig.minFuelReservePercent) ~/
+        5,
+    onChanged: (v) => setState(() => _fuelReservePercent = v),
+  );
+
+  /// Smallest gap, in degrees, between two tyre thresholds.
+  static const double _tyreGap = 5;
+
+  /// The optimal window: below its minimum tyres are cold, above its maximum
+  /// hot. One slider with two thumbs, so the window reads at a glance.
+  Widget _optimalRangeSlider() => Row(
+    children: [
+      SizedBox(
+        width: 56,
+        child: Text(
+          'Optimal\n${_tyreColdMax.round()}–${_tyreOptimalMax.round()}°',
+          style: const TextStyle(color: Color(0xFF43A047), fontSize: 11),
+          textAlign: TextAlign.center,
+        ),
+      ),
+      Expanded(
+        child: RangeSlider(
+          values: RangeValues(
+            _tyreColdMax.clamp(40.0, 150.0),
+            _tyreOptimalMax.clamp(40.0, 150.0),
+          ),
+          min: 40,
+          max: 150,
+          divisions: 110,
+          onChanged: (range) => setState(() {
+            final startMoved = range.start != _tyreColdMax;
+            var start = range.start;
+            var end = range.end;
+            if (end - start < _tyreGap) {
+              if (startMoved) {
+                start = end - _tyreGap;
+              } else {
+                end = start + _tyreGap;
+              }
+            }
+            _tyreColdMax = start.clamp(40.0, 150.0 - 2 * _tyreGap);
+            _tyreOptimalMax = end.clamp(40.0 + _tyreGap, 150.0 - _tyreGap);
+            if (_tyreHotMax < _tyreOptimalMax + _tyreGap) {
+              _tyreHotMax = _tyreOptimalMax + _tyreGap;
+            }
+          }),
+        ),
+      ),
+    ],
+  );
+
+  Widget _overheatedSlider() => _labeledSlider(
+    label: 'Overheat\n${_tyreHotMax.round()}°',
+    color: Gt7Colors.overheatedTempColor,
+    value: _tyreHotMax,
+    min: 40 + 2 * _tyreGap,
+    max: 150,
+    divisions: 100,
+    onChanged: (v) => setState(() {
+      _tyreHotMax = v;
+      if (_tyreOptimalMax > _tyreHotMax - _tyreGap) {
+        _tyreOptimalMax = _tyreHotMax - _tyreGap;
+      }
+      if (_tyreColdMax > _tyreOptimalMax - _tyreGap) {
+        _tyreColdMax = _tyreOptimalMax - _tyreGap;
+      }
+    }),
+  );
 
   Future<void> save() async {
 
@@ -325,6 +406,7 @@ class RaceSettingsPanelState extends State<RaceSettingsPanel> {
           ),
         ),
         shiftPercentage: _shiftPercentage.round(),
+        fuelReservePercent: _fuelReservePercent.round(),
         tyreColdMax: _tyreColdMax.round(),
         tyreOptimalMax: _tyreOptimalMax.round(),
         tyreHotMax: _tyreHotMax.round(),
@@ -339,6 +421,11 @@ class RaceSettingsPanelState extends State<RaceSettingsPanel> {
       context,
     ).showSnackBar(const SnackBar(content: Text('Race settings saved.')));
   }
+
+  double _clampReserve(int percent) => percent.toDouble().clamp(
+    AppConfig.minFuelReservePercent.toDouble(),
+    AppConfig.maxFuelReservePercent.toDouble(),
+  );
 
   int _readInt(String value, int fallback, {required int minimum}) {
     final parsed = int.tryParse(value.trim()) ?? fallback;

@@ -335,7 +335,8 @@ void main() {
     });
 
     test('estimates remaining laps from lap time in a timed race', () {
-      // 20 minutes left at 2 minutes a lap is 10 more laps of 3 km.
+      // 20 minutes left at 2'13" a lap: time runs out early in the 10th lap
+      // from here, so 10 more laps of 3 km.
       final plan = planner.plan(
         raceType: RaceType.timeRace,
         raceLaps: 0,
@@ -348,7 +349,7 @@ void main() {
         currentFuel: 100,
         tankCapacity: 100,
         fuelPerMeter: 0.005,
-        avgLapTimeMs: 120000,
+        avgLapTimeMs: 133000,
       );
 
       expect(plan.remainingMeters, closeTo(30000, 1e-6));
@@ -589,6 +590,48 @@ void main() {
       expect(race.predictedStints, isEmpty);
       expect(race.estimatedTotalFuelToEnd(), 0);
       expect(race.nextPitLap, -1);
+    });
+  });
+
+  group('FuelConsumptionModel after a refuel', () {
+    test('keeps the burn measured before the stop until a lap is run', () {
+      final model = FuelConsumptionModel();
+      // Two laps at 0.002 l/m, then a stop.
+      model.update(odometerMeters: 0, fuel: 60);
+      model.onLapStarted(lapNumber: 1, odometerMeters: 0, fuel: 60);
+      model.update(odometerMeters: 10000, fuel: 40);
+      model.onLapStarted(lapNumber: 2, odometerMeters: 10000, fuel: 40);
+      model.update(odometerMeters: 19900, fuel: 20.2);
+      for (var f = 20.2; f < 90; f += 5) {
+        model.update(odometerMeters: 19900, fuel: f);
+      }
+      model.update(odometerMeters: 19900, fuel: 90);
+      // 300 m of hard acceleration out of the pits at 0.006 l/m.
+      model.update(odometerMeters: 20200, fuel: 88.2);
+      expect(model.fuelPerMeter, closeTo(0.002, 0.0002));
+    });
+
+    test('lets the old burn go once the new fuel has run a lap', () {
+      final model = FuelConsumptionModel();
+      model.update(odometerMeters: 0, fuel: 60);
+      model.onLapStarted(lapNumber: 1, odometerMeters: 0, fuel: 60);
+      model.update(odometerMeters: 10000, fuel: 40);
+      model.update(odometerMeters: 10000, fuel: 45);
+      model.update(odometerMeters: 10000, fuel: 90);
+      // A thirstier stint: 0.003 l/m over a full lap after the stop.
+      model.update(odometerMeters: 20000, fuel: 60);
+      model.onLapStarted(lapNumber: 2, odometerMeters: 20000, fuel: 60);
+      model.update(odometerMeters: 20100, fuel: 59.7);
+      expect(model.fuelPerMeter, closeTo(0.003, 0.0001));
+    });
+  });
+
+  group('Race fuel reserve', () {
+    test('drives both the stop line and the refuel totals', () {
+      final race = Race(RaceType.lapRace, 8, 0);
+      expect(race.fuelReserveLaps, 0.5);
+      race.fuelReserveLaps = 0.25;
+      expect(race.fuelReserveLaps, 0.25);
     });
   });
 }

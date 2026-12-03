@@ -110,7 +110,44 @@ In corsia box **nessun banner** (BOX THIS LAP, giri rimanenti, cambio vista).
 
 La sosta proposta è l'ultimo giro il cui traguardo si raggiunge con almeno
 mezzo giro di carburante; dentro un giro può solo anticipare, mai posticipare
-(evita lo sfarfallio quando il carburante è al limite).
+(evita lo sfarfallio quando il carburante è al limite). Il blocco non vale in
+corsia box e si azzera all'ingresso e all'uscita, altrimenti BOX resta a
+schermo dopo la sosta.
+
+La riserva (mezzo giro di default) si imposta in **Settings → Race →
+Reserve** (`AppConfig.fuelReservePercent`, 10–100% di un giro). Vale sia al
+traguardo del giro di sosta sia sui litri a fine rifornimento. A Le Mans una
+riserva di un quarto di giro avrebbe permesso una sola sosta invece di due.
+
+STOPS REMAINING è il numero di soste del piano (`StintPlan.pitStops`), cioè
+le stesse disegnate sulla barra.
+
+Dopo un rifornimento il consumo continua a usare quello misurato prima della
+sosta, finché l'auto non ha percorso un giro con il nuovo carburante: i primi
+metri in uscita dai box, da soli, facevano crollare l'autonomia di un terzo.
+
+## Gare a tempo
+
+La gara finisce al primo traguardo tagliato dopo lo scadere del tempo. Vedi
+`docs/timed_race_test_plan.md`.
+
+- **Orologio di gara:** `Race.raceClockMs` = tempi giro ufficiali del gioco
+  (`lastLapTimeMs`) dei giri completati + tick di `packetId` del giro in corso.
+  Verificato fotogramma per fotogramma sul timer a schermo di GT7: coincide al
+  centesimo. Il timer parte con il cronometro del giro 1, fino a 2 s *dopo* il
+  passaggio di `currentLap` a 1: non contare in tick dal cambio di giro. Non
+  usare l'orologio del telefono.
+- **Giro finale stimato:** si proietta dal tempo del giro in corso, dove il
+  giro è senza sosta, e cade sempre su una linea.
+- **Margine:** se il tempo scade entro 0,05 giri da una linea, si pianifica il
+  giro dopo (`flagMarginLaps`).
+- **Blocco anti-oscillazione:** dentro un giro la stima può solo crescere.
+  Al giro nuovo può scendere solo oltre il doppio del margine.
+- **Tempo delle soste:** ogni sosta futura toglie tempo (`pitStopTimeMs`):
+  misurato sull'ultima sosta, altrimenti `pitLaneTime` della configurazione.
+  A Le Mans una sosta con rifornimento costa circa 90 s, contro i 30 s di
+  default.
+- **Giro medio:** esclude i giri con sosta (`Race.pitLaps`).
 
 ## Comandi
 
@@ -222,6 +259,7 @@ invarianti e plausibilità, mai valori esatti di fine gara.
 | `high_speedring_2` | 8 giri da 4322 m, **un rifornimento al giro 8 a 21 m dal traguardo** |
 | `session_1782835674099836` | 11 giri da 5340 m, nessuna sosta |
 | `session_1782834387699472` | vuoto — caso limite |
+| `le_mans_30min_time_race` | gara a tempo di 30', 8 giri da ~13,4 km, soste a fine giro 3 e 5 (rifornimenti a ~3 L/s) |
 
 ## Stato dei test
 
