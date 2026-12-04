@@ -33,6 +33,8 @@ class RaceViewState {
     this.raceFinishMeters = 0,
     this.raceLaps = 0,
     this.refuelTargetLitres = 0,
+    this.isWet = false,
+    this.averageLapDeltaMs = 0,
     this.currentLap,
     this.lastCompletedLap,
   });
@@ -76,9 +78,13 @@ class RaceViewState {
     final effectiveTargetLaps = race.raceLaps > 0
         ? race.raceLaps
         : config.targetLaps;
-    final targetAvgLapTimeMs = effectiveTargetLaps <= 0
+    final dryTargetLapTimeMs = effectiveTargetLaps <= 0
         ? 0.0
         : (race.raceTimeMs - pitStopAdjustmentMs) / effectiveTargetLaps;
+    // The reference for the lap being driven follows the driver's wet call.
+    final targetAvgLapTimeMs = race.isWet
+        ? dryTargetLapTimeMs * Race.wetTargetFactor
+        : dryTargetLapTimeMs;
 
     final laps = List<RaceLap>.unmodifiable(
       race.laps.map(
@@ -88,9 +94,11 @@ class RaceViewState {
           lapTimeMs: lap.lapTimeMs,
           position: lap.position,
           complete: lap.complete,
-          targetTimeMs: lap.targetTimeMs > 0
-              ? lap.targetTimeMs
-              : targetAvgLapTimeMs,
+          // Each lap is judged against the conditions it was run in.
+          targetTimeMs: race.targetForLap(
+            lap.lapNumber,
+            lap.targetTimeMs > 0 ? lap.targetTimeMs : dryTargetLapTimeMs,
+          ),
           distanceMeters: lap.distanceMeters,
         ),
       ),
@@ -104,6 +112,14 @@ class RaceViewState {
     // The moving-window average tracks changing conditions; the whole-race
     // projection below deliberately uses it too so the delta reacts to weather.
     final averageLapTimeMs = race.avgLapTimeMs();
+    // The averaged laps may mix dry and wet ones: compare with a target that
+    // mixes them in the same proportion.
+    final averageTargetMs =
+        dryTargetLapTimeMs *
+        (1 + (Race.wetTargetFactor - 1) * race.wetShareOfLapTimeWindow);
+    final averageLapDeltaMs = averageLapTimeMs > 0 && dryTargetLapTimeMs > 0
+        ? averageLapTimeMs - averageTargetMs
+        : 0.0;
 
     final estimatedTotalTimeMs = averageLapTimeMs <= 0
         ? 0.0
@@ -144,6 +160,8 @@ class RaceViewState {
       isInPitLane: race.isInPitLane,
       suggestedFuel: plan.suggestedRefuelLitres,
       refuelTargetLitres: plan.refuelTargetLitres,
+      isWet: race.isWet,
+      averageLapDeltaMs: averageLapDeltaMs,
       elapsedTime: elapsedTime,
     );
   }
@@ -160,8 +178,16 @@ class RaceViewState {
   /// Litres per lap, derived from the distance-based consumption rate.
   final double averageConsumptionPerLap;
 
-  /// Target average lap time adjusted for predicted pit stops (ms).
+  /// Target average lap time adjusted for predicted pit stops (ms), raised
+  /// by [Race.wetTargetFactor] while the driver has the track set to wet.
   final double targetAvgLapTimeMs;
+
+  /// True while the driver has the track set to wet.
+  final bool isWet;
+
+  /// Average lap over the moving window minus its target, each lap's target
+  /// following the conditions it was run in. 0 while unknown.
+  final double averageLapDeltaMs;
 
   /// Lap at the end of which the driver must pit, or -1 when unknown.
   final int nextPitLap;

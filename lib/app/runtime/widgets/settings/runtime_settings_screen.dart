@@ -3,6 +3,7 @@ import 'package:gt7_design_system/gt7_design_system.dart';
 
 import '../../app_runtime_controller.dart';
 import '../common/app_button.dart';
+import '../report/race_report_view.dart';
 import 'connection_panel.dart';
 import 'debug_telemetry_panel.dart';
 import 'race_settings_panel.dart';
@@ -25,7 +26,7 @@ class _RuntimeSettingsScreenState extends State<RuntimeSettingsScreen> {
 
 
     return DefaultTabController(
-      length: 3,
+      length: 4,
       child: AnimatedBuilder(
         animation: Listenable.merge([
           widget.controller,
@@ -53,6 +54,7 @@ class _RuntimeSettingsScreenState extends State<RuntimeSettingsScreen> {
                   Tab(text: 'Race'),
                   Tab(text: 'Session Replay'),
                   Tab(text: 'Connection'),
+                  Tab(text: 'Report'),
                 ],
               ),
             ),
@@ -106,6 +108,13 @@ class _RuntimeSettingsScreenState extends State<RuntimeSettingsScreen> {
                                   connection: widget.controller.connectionState,
                                 ),
                               ],
+                            ),
+                          ),
+                          // The report at the flag, or provisional mid-race.
+                          SingleChildScrollView(
+                            padding: Gt7Spacing.screenInsets,
+                            child: RaceReportView(
+                              report: widget.controller.buildReport(),
                             ),
                           ),
                         ],

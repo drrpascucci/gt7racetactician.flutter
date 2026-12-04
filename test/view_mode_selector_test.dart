@@ -74,6 +74,7 @@ void main() {
     late AppRuntimeController controller;
 
     setUp(() {
+      DashboardScreen.wetHintShown = true;
       controller = AppRuntimeController(
         configService: AppConfigService(initialConfig: AppConfig.defaults()),
         discoveryGateway: FakeDiscoveryGateway(),
@@ -98,7 +99,7 @@ void main() {
               telemetry: TelemetryViewState.empty(),
               connection: RuntimeConnectionState.idle(),
               race: RaceViewState.initial(config),
-              onToggleViewMode: () {},
+              onToggleWet: () {},
             ),
           ),
         ),

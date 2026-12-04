@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:gt7_design_system/gt7_design_system.dart';
+import 'package:gt7_domain/gt7_domain.dart';
 
 import '../../app_runtime_models.dart';
 import '../../../config/app_config.dart';
@@ -16,15 +17,14 @@ class DashboardTopBar extends StatelessWidget {
     final gear = telemetry.currentGear;
     final packet = telemetry.packet;
 
-    // Use maxAlertRpm from live telemetry when available; fall back to 7800
-    final maxAlertRpm = (packet != null && packet.maxAlertRpm > 0)
-        ? packet.maxAlertRpm.toDouble()
-        : 7800.0;
-    // Apply short shift percentage to get the effective LED max
-    final rpmLimit = maxAlertRpm * (config.shiftPercentage / 100.0);
-    final blinkAboveRpm = (packet != null && packet.minAlertRpm > 0)
-        ? packet.minAlertRpm.toDouble()
-        : null;
+    // The LEDs fill up towards the shift point and flash on reaching it.
+    // 100% is the game's own shift light; a short-shift setting moves the
+    // flash earlier by that percentage.
+    final rpmLimit = ShiftPoint.targetRpm(
+      revWarningRpm: packet?.minAlertRpm ?? 0,
+      revLimiterRpm: packet?.maxAlertRpm ?? 0,
+      shiftPercentage: config.shiftPercentage,
+    );
 
     final gearLabel = telemetry.currentGear == 15 ? 'N' : telemetry.currentGear == 0 ? 'R' : telemetry.currentGear.toString();
 
@@ -95,7 +95,7 @@ class DashboardTopBar extends StatelessWidget {
             child: Gt7RpmLedBar(
               rpm: rpm,
               limit: rpmLimit,
-              blinkAboveRpm: blinkAboveRpm,
+              blinkAboveRpm: rpmLimit,
               compact: true,
               totalLeds: config.viewMode == DashboardViewMode.smartphone ? 20 : 30,
               gear: gear,

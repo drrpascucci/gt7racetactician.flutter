@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:gt7_design_system/gt7_design_system.dart';
 import 'package:gt7_domain/gt7_domain.dart';
 
 import '../../ui_constants.dart';
@@ -18,6 +19,8 @@ import 'remaining_stops_box.dart';
 import 'smartphone_dashboard.dart';
 import 'tyre_grid_tablet.dart';
 import 'view_mode_selector.dart';
+import '../common/app_button.dart';
+import '../report/race_report_view.dart';
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({
@@ -27,7 +30,7 @@ class DashboardScreen extends StatefulWidget {
     required this.telemetry,
     required this.connection,
     required this.race,
-    required this.onToggleViewMode,
+    required this.onToggleWet,
   });
 
   final AppRuntimeController controller;
@@ -35,7 +38,22 @@ class DashboardScreen extends StatefulWidget {
   final TelemetryViewState telemetry;
   final RuntimeConnectionState connection;
   final RaceViewState race;
-  final VoidCallback onToggleViewMode;
+  /// Double tap anywhere: switches between dry and wet lap-time targets.
+  final VoidCallback onToggleWet;
+
+  /// Text of the hint shown when the dashboard first opens.
+  static const wetHintText =
+      'Double tap anywhere on screen to switch between dry and wet race';
+
+  /// Top speed of the pit limiter, as in the pit detection
+  /// (`PitDetectionSettings.limiterMaxKph`). Pit detection can lag the lane
+  /// by seconds — at Le Mans the car crosses the line at 60 km/h and is only
+  /// recognised once stopped — so up to this speed a lap-start banner waits.
+  static const double pitLaneMaxKph = 90;
+
+  /// Set once the hint has been shown, so it appears once per app launch.
+  /// Tests set it beforehand to keep the dialog out of the way.
+  static bool wetHintShown = false;
 
   @override
   State<DashboardScreen> createState() => _DashboardScreenState();
@@ -49,9 +67,72 @@ class _DashboardScreenState extends State<DashboardScreen> {
   /// replace it while the driver may still be reading it.
   DateTime? _pitAlertShownAt;
 
+  /// Last lap on which the car was seen in the pit lane.
+  int? _pitLaneSeenOnLap;
+
   /// Rule: no banner while the car is in the pit lane. The driver is reading
   /// the refuel total there, and every banner sits right on top of it.
   bool get _bannersAllowed => !widget.race.isInPitLane;
+
+  /// Banners that come with a new lap also wait for racing speed: a car
+  /// crossing the line at limiter speed is most likely in the lane already.
+  bool get _lapBannersAllowed =>
+      _bannersAllowed && widget.telemetry.speedKph > DashboardScreen.pitLaneMaxKph;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.controller.finishedReport.addListener(_onFinishedReport);
+    if (!DashboardScreen.wetHintShown) {
+      DashboardScreen.wetHintShown = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _showWetHint();
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.controller.finishedReport.removeListener(_onFinishedReport);
+    super.dispose();
+  }
+
+  /// Opens the report on its own at the chequered flag.
+  void _onFinishedReport() {
+    final report = widget.controller.finishedReport.value;
+    if (report == null || !mounted) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) openRaceReportScreen(context, report);
+    });
+  }
+
+  void _showWetHint() {
+    showDialog<void>(
+      context: context,
+      builder: (context) => Gt7DialogFrame(
+        title: 'Dry / Wet',
+        actions: [
+          SizedBox(
+            width: double.infinity,
+            child: Center(
+              child: AppButton(
+                label: 'OK',
+                onPressed: () => Navigator.of(context).pop(),
+                backgroundColor: RaceProgressBar.wetBackground,
+                foregroundColor: Colors.white,
+                compact: true,
+              ),
+            ),
+          ),
+        ],
+        child: const Text(
+          DashboardScreen.wetHintText,
+          key: Key('wet-hint'),
+          style: TextStyle(color: Colors.white, fontSize: 16),
+        ),
+      ),
+    );
+  }
 
   @override
   void didUpdateWidget(DashboardScreen oldWidget) {
@@ -115,19 +196,30 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   void _checkPitStopAlert() {
     final currentLap = widget.race.currentLapNumber;
-    final pitLap = widget.race.predictedPitWindowEnd;
-
-    if (currentLap > 0 &&
-        currentLap == pitLap &&
-        _lastNotifiedPitLap != currentLap) {
-      _lastNotifiedPitLap = currentLap;
-      // Crossing the line inside the pit lane (Le Mans) starts the "pit lap"
-      // while the car is already stopping: the alert would only cover the
-      // refuel total. Marked as notified so it does not pop up on exit.
-      if (_bannersAllowed) {
-        _showPitAlert();
-      }
+    if (widget.race.isInPitLane) {
+      _pitLaneSeenOnLap = currentLap;
     }
+    final pitLap = widget.race.predictedPitWindowEnd;
+    if (currentLap <= 0 ||
+        currentLap != pitLap ||
+        _lastNotifiedPitLap == currentLap) {
+      return;
+    }
+    // Crossing the line inside the pit lane (Le Mans, or a stop a lap early
+    // for tyres) starts the "pit lap" with the car already stopping: once the
+    // lane shows up on this lap the alert is spent, so it never pops up on
+    // the way out either.
+    if (_pitLaneSeenOnLap == currentLap) {
+      _lastNotifiedPitLap = currentLap;
+      return;
+    }
+    // Not seen in the lane yet, but detection lags: wait for racing speed
+    // before telling the driver to box.
+    if (!_lapBannersAllowed) {
+      return;
+    }
+    _lastNotifiedPitLap = currentLap;
+    _showPitAlert();
   }
 
   void _checkLapStartMessage() {
@@ -142,7 +234,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     Future.delayed(const Duration(seconds: 2), () {
       if (!mounted ||
           widget.race.currentLapNumber != _lastNotifiedLapMessage ||
-          !_bannersAllowed) {
+          !_lapBannersAllowed) {
         return;
       }
 
@@ -235,11 +327,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
       finishMeters: race.raceFinishMeters,
       trackLength: race.trackLength,
       pitStops: race.pitStops,
+      wet: race.isWet,
     );
   }
 
   /// Adds the race progress bar to the main content: underneath it in
-  /// landscape, down its right-hand side in portrait.
+  /// landscape (on top of it in the DELTA view, right under the rev counter,
+  /// where the stops are easiest to read), down its right-hand side in
+  /// portrait.
   Widget _withRaceProgressBar(Widget content, Orientation orientation) {
     if (orientation == Orientation.portrait) {
       return Row(
@@ -254,16 +349,16 @@ class _DashboardScreenState extends State<DashboardScreen> {
         ],
       );
     }
+    final bar = SizedBox(
+      height: RaceProgressBar.horizontalThickness,
+      child: _raceProgressBar(Axis.horizontal),
+    );
+    final barOnTop = widget.config.viewMode == DashboardViewMode.smartphone;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Expanded(child: content),
-        const SizedBox(height: 5),
-        SizedBox(
-          height: RaceProgressBar.horizontalThickness,
-          child: _raceProgressBar(Axis.horizontal),
-        ),
-      ],
+      children: barOnTop
+          ? [bar, const SizedBox(height: 5), Expanded(child: content)]
+          : [Expanded(child: content), const SizedBox(height: 5), bar],
     );
   }
 
@@ -287,10 +382,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   telemetry: widget.telemetry,
                 ),
               ),
-              // ROW 2 — main content (Expanded) — double-tap toggles view mode
+              // ROW 2 — main content (Expanded) — double-tap toggles dry/wet
               Expanded(
                 child: _withRaceProgressBar(GestureDetector(
-                  onDoubleTap: widget.onToggleViewMode,
+                  onDoubleTap: widget.onToggleWet,
                   behavior: HitTestBehavior.opaque,
                   child: orientation == Orientation.portrait
                       ? PortraitDashboard(

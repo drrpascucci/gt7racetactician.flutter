@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:gt7_design_system/gt7_design_system.dart';
 
 import 'app_runtime_controller.dart';
-import '../config/app_config.dart';
 import 'widgets/dashboard/dashboard_screen.dart';
 import 'widgets/discovery/discovery_stage.dart';
 
@@ -52,13 +51,7 @@ class RuntimeShell extends StatelessWidget {
                 telemetry: controller.telemetryState.value,
                 connection: controller.connectionState,
                 race: controller.raceState.value,
-                onToggleViewMode: () {
-                  final current = controller.configService.config;
-                  final next = current.viewMode == DashboardViewMode.tablet
-                      ? DashboardViewMode.smartphone
-                      : DashboardViewMode.tablet;
-                  controller.updateConfig(current.copyWith(viewMode: next));
-                },
+                onToggleWet: controller.toggleWet,
               );
             },
             ),

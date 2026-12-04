@@ -101,7 +101,7 @@ class PortraitDashboard extends StatelessWidget {
       ),
       DeltaBox(
         label: 'AVERAGE LAP DELTA',
-        deltaMs: hasAvgData ? race.averageLapTimeMs - targetLapMs : -10000.0,
+        deltaMs: hasAvgData ? race.averageLapDeltaMs : -10000.0,
         hasData: hasAvgData,
         targetMs: targetLapMs,
       ),

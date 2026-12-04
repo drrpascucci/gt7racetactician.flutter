@@ -19,6 +19,7 @@ class RaceProgressBar extends StatelessWidget {
     required this.finishMeters,
     required this.trackLength,
     required this.pitStops,
+    this.wet = false,
   });
 
   /// Thickness across the main axis: height when horizontal, width when
@@ -31,6 +32,21 @@ class RaceProgressBar extends StatelessWidget {
   final double finishMeters;
   final double trackLength;
   final List<PlannedPitStop> pitStops;
+
+  /// Wet race: the bar turns light blue, the one cue the driver needs that
+  /// the wet lap-time targets are in use.
+  final bool wet;
+
+  static const dryBackground = Color(0xFF1A1A1A);
+
+  /// Deep blue: the yellow stop labels, the orange progress and the white
+  /// marks keep their contrast (light blue washed out grey and orange).
+  static const wetBackground = Color(0xFF01579B);
+
+  /// On the wet background the grey marks would vanish: lighter ones instead.
+  static const _wetTrackColor = Color(0xFF81D4FA);
+  static const _wetTickColor = Color(0xFFE1F5FE);
+  static const _wetLabelColor = Colors.white;
 
   bool get hasDistance => trackLength > 0 && finishMeters > 0;
 
@@ -52,7 +68,7 @@ class RaceProgressBar extends StatelessWidget {
     return Container(
       key: const Key('race-progress-bar'),
       decoration: BoxDecoration(
-        color: const Color(0xFF1A1A1A),
+        color: wet ? wetBackground : dryBackground,
         borderRadius: BorderRadius.circular(5),
         border: Border.all(color: const Color(0xFF545454), width: 1),
       ),
@@ -78,7 +94,7 @@ class RaceProgressBar extends StatelessWidget {
               from: along(0),
               to: along(1),
               lineCross: lineCross,
-              color: _trackColor,
+              color: wet ? _wetTrackColor : _trackColor,
               thickness: 2,
             ),
             // Distance already covered.
@@ -151,7 +167,9 @@ class RaceProgressBar extends StatelessWidget {
         mainPos: pos,
         crossPos: lineCross,
         size: _horizontal ? const Size(1, 8) : const Size(8, 1),
-        child: const ColoredBox(color: Color(0xFF8A8A8A)),
+        child: ColoredBox(
+          color: wet ? _wetTickColor : const Color(0xFF8A8A8A),
+        ),
       );
     }
   }
@@ -226,12 +244,13 @@ class RaceProgressBar extends StatelessWidget {
   }
 
   Widget _waitingLabel(double cross, double lineCross) {
-    const text = Text(
+    final text = Text(
       'RACE LENGTH AFTER LAP 1',
+      key: const Key('race-progress-waiting'),
       maxLines: 1,
       softWrap: false,
       style: TextStyle(
-        color: Gt7Colors.boxLabel,
+        color: wet ? _wetLabelColor : Gt7Colors.boxLabel,
         fontSize: 12,
         fontWeight: FontWeight.bold,
         fontFamily: UiConstants.labelFontFamily,
@@ -239,7 +258,7 @@ class RaceProgressBar extends StatelessWidget {
       ),
     );
     if (_horizontal) {
-      return const Positioned(
+      return Positioned(
         left: 0,
         right: 0,
         top: 4,
@@ -251,7 +270,7 @@ class RaceProgressBar extends StatelessWidget {
       right: 0,
       top: _edgePad + _wheelSize,
       bottom: _edgePad + _wheelSize,
-      child: const Center(
+      child: Center(
         child: RotatedBox(
           quarterTurns: 1,
           child: FittedBox(fit: BoxFit.scaleDown, child: text),

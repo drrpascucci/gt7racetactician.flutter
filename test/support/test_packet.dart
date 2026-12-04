@@ -1,0 +1,73 @@
+import 'package:gt7_telemetry/gt7_telemetry.dart';
+
+const _zeroVector = Gt7Vector3(x: 0, y: 0, z: 0);
+const _zeroWheels = Gt7WheelValues(
+  frontLeft: 0,
+  frontRight: 0,
+  rearLeft: 0,
+  rearRight: 0,
+);
+
+/// A telemetry packet with plausible defaults, for tests that only care
+/// about a handful of fields.
+Gt7TelemetryPacket testPacket({
+  int packetId = 1,
+  int currentLap = 1,
+  int totalLaps = 20,
+  double x = 0,
+  double speedMps = 50,
+  double fuelLevel = 50,
+  double engineRpm = 7200,
+  int currentGear = 4,
+  double throttle = 1,
+  int minAlertRpm = 8000,
+  int maxAlertRpm = 9000,
+  int lastLapTimeMs = 0,
+}) {
+  return Gt7TelemetryPacket(
+    packetId: packetId,
+    position: Gt7Vector3(x: x, y: 0, z: 0),
+    velocity: Gt7Vector3(x: speedMps, y: 0, z: 0),
+    rotation: _zeroVector,
+    angularVelocity: _zeroVector,
+    orientation: 0,
+    rideHeightMeters: 0,
+    engineRpm: engineRpm,
+    fuelLevel: fuelLevel,
+    fuelCapacity: 100,
+    speedMps: speedMps,
+    boost: 1,
+    oilPressure: 0,
+    waterTemperature: 0,
+    oilTemperature: 0,
+    tireTemperatures: _zeroWheels,
+    currentLap: currentLap,
+    totalLaps: totalLaps,
+    bestLapTimeMs: lastLapTimeMs,
+    lastLapTimeMs: lastLapTimeMs,
+    timeOfDayMs: 0,
+    racePosition: 3,
+    totalCars: 16,
+    minAlertRpm: minAlertRpm,
+    maxAlertRpm: maxAlertRpm,
+    estimatedTopSpeed: 280,
+    flags: 0,
+    statusFlags: 0,
+    motionFlags: 0,
+    currentGear: currentGear,
+    suggestedGear: 5,
+    throttle: throttle,
+    brake: 0,
+    roadPlane: _zeroVector,
+    roadPlaneDistance: 0,
+    wheelRps: _zeroWheels,
+    tireRadiusMeters: _zeroWheels,
+    suspensionTravelMeters: _zeroWheels,
+    clutchPedal: 0,
+    clutchEngagement: 0,
+    transmissionRpm: 3500,
+    transmissionTopSpeed: 310,
+    gearRatios: const [3.1, 2.2, 1.7, 1.35, 1.1, 0.95],
+    carCode: 123456,
+  );
+}

@@ -133,6 +133,11 @@ class AppRuntimeController extends ChangeNotifier with WidgetsBindingObserver {
   final ValueNotifier<TelemetryViewState> telemetryState;
   final ValueNotifier<RaceViewState> raceState;
 
+  /// Report frozen at the chequered flag, null while the race runs. The
+  /// cool-down lap after the flag must not leak into it.
+  final ValueNotifier<RaceReport?> finishedReport =
+      ValueNotifier<RaceReport?>(null);
+
   late final Race _race;
   late final RaceTelemetryProcessor _processor;
   Stream<RaceEvent> get raceEvents => _race.events;
@@ -168,6 +173,23 @@ class AppRuntimeController extends ChangeNotifier with WidgetsBindingObserver {
   bool get hasSelectedPlaystation => _replayMode || _playstationAddress != null;
   bool get isReplayMode => _replayMode;
   bool get isInPitLane => _processor.isInPitLane;
+
+  /// Whether the driver has declared the track wet. Every launch starts dry.
+  bool get isWet => _race.isWet;
+
+  /// Switches between dry and wet lap-time targets.
+  void toggleWet() {
+    _race.isWet = !_race.isWet;
+    _emitRaceState();
+  }
+
+  /// The report at the flag, or a provisional one on the laps run so far.
+  RaceReport buildReport() =>
+      finishedReport.value ??
+      RaceReport.fromRace(
+        _race,
+        shiftPercentage: configService.config.shiftPercentage,
+      );
   String? get activeLogFilePath => _activeLogFilePath;
   String? get lastReplayLogFilePath => _lastReplayLogFilePath;
   double get activeReplaySpeedMultiplier => _replayMode
@@ -237,6 +259,7 @@ class AppRuntimeController extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> resetSession() async {
     _processor.reset();
+    finishedReport.value = null;
     _minimumTireTemperatures = _zeroWheelValues;
     _maximumTireTemperatures = _zeroWheelValues;
     _emitTelemetryStateImmediately();
@@ -968,11 +991,28 @@ class AppRuntimeController extends ChangeNotifier with WidgetsBindingObserver {
     // The race clock follows the packet counter, not the phone: a paused game
     // or a sped-up replay keeps TIME REMAINING in step with the race.
     final race = _buildRaceSnapshot();
+    _updateFinishedReport(race);
     raceState.value = RaceViewState.fromRace(
       config: configService.config,
       race: race,
       elapsedTime: Duration(milliseconds: race.raceClockMs.round()),
     );
+  }
+
+  void _updateFinishedReport(Race race) {
+    if (finishedReport.value == null) {
+      if (race.isFinished) {
+        finishedReport.value = RaceReport.fromRace(
+          race,
+          shiftPercentage: configService.config.shiftPercentage,
+        );
+      }
+      return;
+    }
+    // A new session started (the race model reset itself on a fresh lap 1).
+    if (!race.isFinished && race.completedLapCount == 0) {
+      finishedReport.value = null;
+    }
   }
 
   void _setConnectionState(RuntimeConnectionState state) {
@@ -1083,6 +1123,7 @@ class AppRuntimeController extends ChangeNotifier with WidgetsBindingObserver {
     }
     telemetryState.dispose();
     raceState.dispose();
+    finishedReport.dispose();
     _race.dispose();
     super.dispose();
   }

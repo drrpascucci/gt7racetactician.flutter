@@ -29,6 +29,16 @@ class RaceTelemetryProcessor {
   int _clearPackets = 0;
   bool _isInPitLane = false;
 
+  /// Previous packet's gear and RPM, and the throttle over the last few
+  /// packets, for spotting upshifts.
+  int? _lastGear;
+  double _lastRpm = 0;
+  final List<double> _recentThrottle = <double>[];
+
+  /// Packets of throttle history considered for an upshift (~0.17 s): the
+  /// throttle may dip on the very packet the gear changes.
+  static const int _throttleHistoryPackets = 10;
+
   bool get isInPitLane => _isInPitLane;
 
   /// Metres covered in the session, owned by the domain odometer.
@@ -46,9 +56,35 @@ class RaceTelemetryProcessor {
     // lap actually being run — stops routinely happen just past the line.
     race.recordFuel(packet.fuelLevel);
     _updatePitLaneStatus(packet);
+    _detectUpshift(packet);
 
     _lastPacketId = packet.packetId;
     _lastPosition = packet.position;
+  }
+
+  /// Records a change to the next gear up with the RPM it was made at.
+  void _detectUpshift(Gt7TelemetryPacket packet) {
+    _recentThrottle.add(packet.throttle);
+    if (_recentThrottle.length > _throttleHistoryPackets) {
+      _recentThrottle.removeAt(0);
+    }
+    final lastGear = _lastGear;
+    final gear = packet.currentGear;
+    // Gear 0 is reverse and 15 neutral: only forward gears count.
+    if (lastGear != null && lastGear >= 1 && lastGear < 10 &&
+        gear == lastGear + 1) {
+      race.recordUpshift(
+        ShiftSample(
+          fromGear: lastGear,
+          rpm: _lastRpm,
+          revWarningRpm: packet.minAlertRpm,
+          revLimiterRpm: packet.maxAlertRpm,
+          throttle: _recentThrottle.reduce(max),
+        ),
+      );
+    }
+    _lastGear = gear;
+    _lastRpm = packet.engineRpm;
   }
 
   void _detectSessionRestart(Gt7TelemetryPacket packet) {
@@ -235,6 +271,9 @@ class RaceTelemetryProcessor {
     _stationaryPackets = 0;
     _clearPackets = 0;
     _isInPitLane = false;
+    _lastGear = null;
+    _lastRpm = 0;
+    _recentThrottle.clear();
   }
 }
 

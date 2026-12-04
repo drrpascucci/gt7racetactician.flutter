@@ -7,6 +7,7 @@ import 'package:gt7_domain/src/race_event.dart';
 import 'package:gt7_domain/src/race_lap.dart';
 import 'package:gt7_domain/src/race_odometer.dart';
 import 'package:gt7_domain/src/race_stint.dart';
+import 'package:gt7_domain/src/shift_point.dart';
 import 'package:gt7_domain/src/stint_planner.dart';
 
 /// Live model of the race in progress.
@@ -60,6 +61,7 @@ class Race {
     );
     _invalidatePlan();
   }
+
   final int _consumptionWindowLaps;
 
   /// Laps averaged for lap-time estimates.
@@ -72,6 +74,38 @@ class Race {
   /// Game lap numbers during which the car was in the pit lane. A stop that
   /// crosses the line marks both laps.
   final Set<int> pitLaps = <int>{};
+
+  /// Metres into the lap at which the pit lane was first detected, by game
+  /// lap number. A stop seen in the opening metres of a lap means the car
+  /// crossed the line in the lane, so the lap before is an in-lap.
+  final Map<int, double> pitEntryLapMeters = <int, double>{};
+
+  /// Lap-time targets in the wet are this much longer than in the dry.
+  static const double wetTargetFactor = 1.3;
+
+  bool _isWet = false;
+
+  /// Whether the driver has declared the track wet. Deltas are then measured
+  /// against targets [wetTargetFactor] times longer.
+  bool get isWet => _isWet;
+  set isWet(bool value) {
+    _isWet = value;
+    // Only a lap still being driven: a completed one keeps its conditions.
+    if (value &&
+        laps.isNotEmpty &&
+        !laps.last.complete &&
+        laps.last.lapNumber > 0) {
+      wetLaps.add(laps.last.lapNumber);
+    }
+  }
+
+  /// Laps run in the wet for at least part of their length. A lap where the
+  /// driver switched either way was not a fully dry lap, so it keeps the wet
+  /// target.
+  final Set<int> wetLaps = <int>{};
+
+  /// Upshifts by game lap number, for the post-race report.
+  final Map<int, List<ShiftSample>> shiftsByLap = <int, List<ShiftSample>>{};
 
   /// Race clock and odometer when the car entered the pit lane.
   double _pitEntryClockMs = 0;
@@ -428,6 +462,9 @@ class Race {
     if (isInPitLane && lap.lapNumber > 0) {
       pitLaps.add(lap.lapNumber);
     }
+    if (_isWet && lap.lapNumber > 0) {
+      wetLaps.add(lap.lapNumber);
+    }
     odometer.startLap(lap.lapNumber);
     _fuel.onLapStarted(
       lapNumber: lap.lapNumber,
@@ -549,6 +586,19 @@ class Race {
   /// Laps with a pit stop are left out while clean laps exist: their time is
   /// the pit loss, charged separately, and would make the car look slower.
   double avgLapTimeMs({int upToLapNumber = -1, int? windowLaps}) {
+    final candidates = lapTimeWindow(
+      upToLapNumber: upToLapNumber,
+      windowLaps: windowLaps,
+    );
+    if (candidates.isEmpty) {
+      return 0;
+    }
+    final total = candidates.fold<double>(0, (sum, lap) => sum + lap.lapTimeMs);
+    return total / candidates.length;
+  }
+
+  /// The laps [avgLapTimeMs] averages, oldest first.
+  List<RaceLap> lapTimeWindow({int upToLapNumber = -1, int? windowLaps}) {
     var candidates = _completedRacingLaps;
     final clean = candidates
         .where((lap) => !pitLaps.contains(lap.lapNumber))
@@ -561,17 +611,57 @@ class Race {
           .where((lap) => lap.lapNumber <= upToLapNumber)
           .toList();
     }
-    if (candidates.isEmpty) {
-      return 0;
-    }
-
     final window = windowLaps ?? lapTimeWindowLaps;
     if (window > 0 && candidates.length > window) {
       candidates = candidates.sublist(candidates.length - window);
     }
+    return candidates;
+  }
 
-    final total = candidates.fold<double>(0, (sum, lap) => sum + lap.lapTimeMs);
-    return total / candidates.length;
+  /// Fraction (0–1) of the laps in [lapTimeWindow] that were run in the wet,
+  /// so the average lap can be compared with a target that mixes the two.
+  double get wetShareOfLapTimeWindow {
+    final window = lapTimeWindow();
+    if (window.isEmpty) {
+      return 0;
+    }
+    final wet = window.where((lap) => wetLaps.contains(lap.lapNumber)).length;
+    return wet / window.length;
+  }
+
+  /// [baseTargetMs] scaled for the conditions [lapNumber] was run in.
+  double targetForLap(int lapNumber, double baseTargetMs) =>
+      wetLaps.contains(lapNumber)
+      ? baseTargetMs * wetTargetFactor
+      : baseTargetMs;
+
+  // ---------------------------------------------------------------------------
+  // Driving inputs and race end
+  // ---------------------------------------------------------------------------
+
+  /// Records an upshift against the lap in progress.
+  void recordUpshift(ShiftSample sample) {
+    final lap = currentLapNumber;
+    if (lap < 1) {
+      return;
+    }
+    shiftsByLap.putIfAbsent(lap, () => <ShiftSample>[]).add(sample);
+  }
+
+  /// True once the car has taken the chequered flag.
+  ///
+  /// A lap race ends when GT7's lap counter passes the race length (it reads
+  /// `totalLaps + 1` on the cool-down lap). A timed race ends at the first
+  /// line crossed after the clock runs out: the completed laps add up to the
+  /// race time. A timed race joined part way through misses the laps run
+  /// before it and is never seen to finish.
+  bool get isFinished {
+    if (raceType == RaceType.lapRace) {
+      return raceLaps > 0 && currentLapNumber > raceLaps;
+    }
+    return raceTimeMs > 0 &&
+        currentLapNumber > 1 &&
+        elapsedTimeMs() >= raceTimeMs;
   }
 
   double estimatedTotalTimeMs([int upToLapNumber = -1]) {
@@ -649,6 +739,11 @@ class Race {
     _fuel = FuelConsumptionModel(windowLaps: _consumptionWindowLaps);
     lastRefuelLap = 0;
     pitLaps.clear();
+    pitEntryLapMeters.clear();
+    // The driver's wet/dry call describes the track, not the session: it
+    // carries over a restart, but the laps it marked belong to the old race.
+    wetLaps.clear();
+    shiftsByLap.clear();
     _lastEventLap = -1;
     _lastEventPosition = -1;
     _lastEventFuel = -1;
@@ -679,6 +774,9 @@ class Race {
     if (isInPit && !isInPitLane) {
       _pitEntryClockMs = raceClockMs;
       _pitEntryMeters = odometer.totalMeters;
+      if (lapNumber > 0) {
+        pitEntryLapMeters.putIfAbsent(lapNumber, () => odometer.lapMeters);
+      }
     }
     isInPitLane = isInPit;
     if (isInPit) {

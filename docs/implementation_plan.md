@@ -297,7 +297,8 @@ sosta a inizio giro 5 (box arancione con 35 L da aggiungere), arrivo con 10 L.
 Il tasto a icona per cambiare vista non si capiva: mostrava l'icona della vista
 *di destinazione* e nominava le viste per dispositivo. Sostituito da
 `ViewModeSelector`, un interruttore `[ LAPS | DELTA ]` con la vista attiva in
-blu, centrato fra EXIT e SETTINGS. A ogni cambio (selettore o doppio tocco)
+blu, centrato fra EXIT e SETTINGS. A ogni cambio (selettore; dal 2026-12-04 il
+doppio tocco passa invece da asciutto a bagnato)
 compare per 1,5 s il banner "LAPS VIEW"/"DELTA VIEW", che non sostituisce un
 "BOX THIS LAP" mostrato da meno di 5 s. Nel codice i valori restano
 `DashboardViewMode.tablet`/`smartphone` (= LAPS/DELTA). Pagine da sfogliare
@@ -305,6 +306,43 @@ scartate dall'utente. Test: `test/view_mode_selector_test.dart`.
 
 Configurazione di prova sull'emulatore: Le Mans, 7 giri, tempo target 27'45",
 IP PS 192.168.1.8.
+
+## Prova dal vivo da smartphone (2026-12-04, senza log)
+
+Osservazioni del pilota e interventi:
+
+* **Schermo che si spegneva in gara:** `FLAG_KEEP_SCREEN_ON` in
+  `MainActivity`, nessun plugin.
+* **LED a 90% uguali al gioco (corretto):** la base dello short shift era il
+  limitatore (`maxAlertRpm`) e il lampeggio restava sulla spia di GT7
+  (`minAlertRpm`), qualunque fosse l'impostazione. Ora 100% = spia di GT7 e
+  la percentuale la anticipa (`ShiftPoint`); a Le Mans 90% = 7200 giri invece
+  di 8000.
+* **BOX THIS LAP in corsia box (corretto):** la corsia veniva riconosciuta
+  dopo il traguardo (limitatore tenuto meno di 2 s, poi auto ferma per 3 s),
+  e il giro nuovo diventava il giro della sosta. L'avviso ora aspetta i
+  90 km/h ed è annullato se nel giro compare la corsia
+  (`test/pit_alert_test.dart`).
+* **Consumi in alto (landscape DELTA):** barra gara a tutta larghezza sotto il
+  contagiri, poi NEXT STOP | STOPS REMAINING, CURRENT LAP | FUEL LEVEL, delta;
+  gomme a destra sotto la barra. Vista LAPS e portrait invariati
+  (`test/dashboard_wet_and_delta_layout_test.dart`).
+* **Asciutto/bagnato:** doppio tap ovunque, barra azzurra in WET, target +30%.
+* **Report di fine gara:** `RaceReport`, schermata `RaceReportView`
+  (`test/race_report_replay_test.dart` su Le Mans 30': tempi GOOD ±0,8%,
+  consumi GOOD ±1,1%, cambiate EXCELLENT 84% entro ±2,5%).
+
+Nei log la piazzola dei box è raggiunta prima che GT7 avanzi il contatore
+giri: il giro d'ingresso risulta spesso "PIT" più che "IN LAP". Per il
+report è indifferente (entrambi esclusi).
+
+Script di analisi aggiunti in `packages/gt7_telemetry/tool/`:
+`analyze_shifts.dart` (spia di cambiata e giri delle cambiate),
+`analyze_pit_entry.dart` (velocità attorno ai cambi giro con rifornimento),
+`analyze_end.dart` (contatori giri a fine gara).
+
+Da validare in pista: soglie del report (`ReportThresholds`), filtro del gas
+sulle cambiate, apertura automatica del report al traguardo.
 
 ## Cosa resta
 

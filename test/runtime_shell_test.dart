@@ -8,8 +8,12 @@ import 'package:gt7_race_tactitian/app/config/app_config_service.dart';
 import 'package:gt7_race_tactitian/app/runtime/app_runtime_controller.dart';
 import 'package:gt7_race_tactitian/app/runtime/app_runtime_models.dart';
 import 'package:gt7_race_tactitian/app/runtime/runtime_shell.dart';
+import 'package:gt7_race_tactitian/app/runtime/widgets/dashboard/dashboard_screen.dart';
 
 void main() {
+  // The dry/wet hint dialog would cover the dashboard these tests inspect.
+  setUp(() => DashboardScreen.wetHintShown = true);
+
   TestWidgetsFlutterBinding.ensureInitialized();
 
   testWidgets(

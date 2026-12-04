@@ -7,6 +7,7 @@ import 'package:gt7_race_tactitian/app/runtime/app_runtime_models.dart';
 import 'package:gt7_race_tactitian/app/runtime/widgets/dashboard/dashboard_screen.dart';
 
 import 'app_runtime_test.dart' show FakeDiscoveryGateway, FakeTelemetryGateway;
+import 'support/test_packet.dart';
 
 /// Rule: no banner while the car is in the pit lane, where the driver reads
 /// the refuel total and every banner would sit on top of it. At Le Mans the
@@ -15,6 +16,7 @@ void main() {
   late AppRuntimeController controller;
 
   setUp(() {
+    DashboardScreen.wetHintShown = true;
     controller = AppRuntimeController(
       configService: AppConfigService(initialConfig: AppConfig.defaults()),
       discoveryGateway: FakeDiscoveryGateway(),
@@ -53,7 +55,17 @@ void main() {
     );
   }
 
-  Widget dashboard(RaceViewState race) {
+  /// Racing speed on track, limiter speed in the pit lane.
+  const trackKph = 180.0;
+  const limiterKph = 60.0;
+
+  TelemetryViewState atSpeed(double kph) => TelemetryViewState(
+    connectionPhase: RuntimeConnectionPhase.live,
+    packetsReceived: 1,
+    packet: testPacket(speedMps: kph / 3.6),
+  );
+
+  Widget dashboard(RaceViewState race, {double kph = trackKph}) {
     return MaterialApp(
       home: Scaffold(
         body: SizedBox(
@@ -62,23 +74,28 @@ void main() {
           child: DashboardScreen(
             controller: controller,
             config: config,
-            telemetry: TelemetryViewState.empty(),
+            telemetry: atSpeed(kph),
             connection: RuntimeConnectionState.idle(),
             race: race,
-            onToggleViewMode: () {},
+            onToggleWet: () {},
           ),
         ),
       ),
     );
   }
 
-  Future<void> reachLap5(WidgetTester tester, {required bool inPit}) async {
+  Future<void> reachLap5(
+    WidgetTester tester, {
+    required bool inPit,
+    double? kph,
+  }) async {
     tester.view.physicalSize = const Size(914, 411);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
 
-    await tester.pumpWidget(dashboard(race(lap: 4, inPit: inPit)));
-    await tester.pumpWidget(dashboard(race(lap: 5, inPit: inPit)));
+    final speed = kph ?? (inPit ? limiterKph : trackKph);
+    await tester.pumpWidget(dashboard(race(lap: 4, inPit: inPit), kph: speed));
+    await tester.pumpWidget(dashboard(race(lap: 5, inPit: inPit), kph: speed));
     await tester.pump(); // post-frame callback
     await tester.pump(const Duration(milliseconds: 300)); // slide in
   }
@@ -104,7 +121,7 @@ void main() {
     expect(find.text('67 L'), findsOneWidget);
 
     // Leaving the lane on the same lap must not bring it back.
-    await tester.pumpWidget(dashboard(race(lap: 5, inPit: false)));
+    await tester.pumpWidget(dashboard(race(lap: 5, inPit: false), kph: 120));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('BOX THIS LAP'), findsNothing);
@@ -119,6 +136,44 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.textContaining('LAPS REMAINING'), findsNothing);
+    await finish(tester);
+  });
+
+  // Live test: BOX THIS LAP appeared with the car already in the lane. Pit
+  // detection lags the lane by seconds (at Le Mans the car crosses the line at
+  // 60 km/h and is only recognised once stopped), so the lap turned into the
+  // pit lap while the app still thought the car was on track.
+  testWidgets('waits while the line is crossed at limiter speed', (
+    tester,
+  ) async {
+    await reachLap5(tester, inPit: false, kph: limiterKph);
+    expect(find.text('BOX THIS LAP'), findsNothing);
+
+    // Then the stop is recognised: the alert is spent for this lap.
+    await tester.pumpWidget(
+      dashboard(race(lap: 5, inPit: true), kph: 0),
+    );
+    await tester.pump();
+    await tester.pumpWidget(
+      dashboard(race(lap: 5, inPit: false), kph: 150),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('BOX THIS LAP'), findsNothing);
+    await finish(tester);
+  });
+
+  testWidgets('a slow line crossing on track still gets the alert', (
+    tester,
+  ) async {
+    await reachLap5(tester, inPit: false, kph: 70);
+    expect(find.text('BOX THIS LAP'), findsNothing);
+
+    // Back to racing speed, never seen in the lane: it was not a pit entry.
+    await tester.pumpWidget(dashboard(race(lap: 5, inPit: false)));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('BOX THIS LAP'), findsOneWidget);
     await finish(tester);
   });
 

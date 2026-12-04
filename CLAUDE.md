@@ -107,6 +107,11 @@ rifornimento** (`StintPlan.refuelTargetLitres`), calcolati dalla posizione
 attuale: il pilota può fermarsi prima del giro previsto (usura gomme, che la
 telemetria non riporta). Mai un numero segnaposto: senza dato scrive UPDATING.
 In corsia box **nessun banner** (BOX THIS LAP, giri rimanenti, cambio vista).
+Il rilevamento box arriva con secondi di ritardo (a Le Mans l'auto taglia il
+traguardo a 60 km/h e si riconosce solo da ferma): i banner di inizio giro
+aspettano quindi una velocità sopra i 90 km/h, e BOX THIS LAP non compare più
+in un giro in cui la corsia box è stata vista (test dal vivo: compariva con
+l'auto già in corsia).
 
 La sosta proposta è l'ultimo giro il cui traguardo si raggiunge con almeno
 mezzo giro di carburante; dentro un giro può solo anticipare, mai posticipare
@@ -253,6 +258,42 @@ viene da `android/app/google-services.json`.
   dall'utente (l'accesso non si può automatizzare). Una shell aperta prima
   dell'installazione non vede `firebase`: lo script ricarica il `PATH`.
 
+## Asciutto / bagnato
+
+Doppio tap ovunque sulla dashboard: passa da DRY a WET e viceversa (il cambio
+vista è solo dal selettore LAPS | DELTA). Si parte sempre DRY a ogni avvio; un
+dialog all'apertura lo ricorda. In WET la barra gara ha lo sfondo blu (`0xFF01579B`, con linea,
+tacche e scritte schiarite per il contrasto) e i
+tempi di riferimento crescono del 30% (`Race.wetTargetFactor`: 1'00" → 1'18").
+Ogni giro tiene la condizione in cui è stato corso (`Race.wetLaps`: bagnato se
+lo è stato anche solo in parte); il delta medio confronta la media mobile con
+un target che mescola giri asciutti e bagnati nella stessa proporzione.
+
+## Luci di cambiata
+
+100% = la spia di cambiata di GT7 (`minAlertRpm`); lo short shift ne prende
+la percentuale (`ShiftPoint.targetRpm`). I LED si riempiono fino a quel punto e
+lampeggiano lì. Prima la base era `maxAlertRpm` e il lampeggio restava su
+`minAlertRpm`: a 90% le luci erano identiche a quelle del gioco.
+
+## Report di fine gara
+
+`RaceReport` (in `gt7_domain`) valuta la costanza di tempi, consumi e punti di
+cambiata. Escluse dai giudizi: giro 1 (partenza), giri con la corsia box
+(`Race.pitLaps`) e il giro prima se la corsia è comparsa nel primo quarto del
+giro dopo (in-lap), giri oltre il 3% più lenti della mediana (incidenti,
+elencati a parte). Asciutto e bagnato si giudicano separatamente. Le cambiate
+contano solo a gas ≥ 80% sui giri puliti, con banda ±2,5% sul punto di
+cambiata. Soglie in `ReportThresholds`. Il report si congela al traguardo
+(`Race.isFinished`: giri GT7 oltre `totalLaps`; a tempo, giri completati oltre
+il tempo di gara), si apre da solo e si riapre da **Settings → Report**
+(provvisorio a gara in corso). Verificato su `le_mans_30min_time_race`.
+
+## Schermo acceso
+
+`MainActivity` imposta `FLAG_KEEP_SCREEN_ON`: lo schermo resta acceso finché
+l'app è in primo piano, senza plugin (il vecchio `wakelock` è deprecato).
+
 ## Portrait
 
 In verticale la dashboard usa `PortraitDashboard` (box due per riga, gomme a
@@ -262,7 +303,8 @@ rispetta il blocco rotazione del telefono.
 
 ## Barra di avanzamento gara
 
-`RaceProgressBar` (sotto la dashboard in landscape, sul lato destro in portrait)
+`RaceProgressBar` (sotto la dashboard in landscape LAPS, subito sotto il
+contagiri e a tutta larghezza in landscape DELTA, sul lato destro in portrait)
 rappresenta l'intera gara: ruota = posizione dell'auto, `P nnL` = soste future
 con i litri da avere **dopo** il rifornimento. I dati vengono da
 `StintPlan.pitStops`, `traveledMeters` e `finishMeters`, tutti misurati dalla

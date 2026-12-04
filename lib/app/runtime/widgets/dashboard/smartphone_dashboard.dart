@@ -9,6 +9,10 @@ import 'fuel_stop_box.dart';
 import 'remaining_stops_box.dart';
 import 'tyre_grid_smartphone.dart';
 
+/// Landscape DELTA view. Fuel strategy reads first, top of the screen where
+/// the eye lands: NEXT STOP | STOPS REMAINING, then CURRENT LAP | FUEL LEVEL,
+/// then the two lap deltas, with the tyres down the right-hand side. The race
+/// progress bar sits above all of it (see DashboardScreen).
 class SmartphoneDashboard extends StatelessWidget {
   const SmartphoneDashboard({
     super.key,
@@ -29,13 +33,9 @@ class SmartphoneDashboard extends StatelessWidget {
     //we can't have a delta if we haven't completed a lap
     final hasLastLap = race.lastCompletedLap != null && race.currentLapNumber > 1;
     final avgDelta = (race.averageLapTimeMs > 0 && targetLapMs > 0)
-        ? race.averageLapTimeMs - targetLapMs
+        ? race.averageLapDeltaMs
         : -10000.0;
     final hasAvgData = race.averageLapTimeMs > 0 && targetLapMs > 0;
-    if (hasLastLap)  {
-      debugPrint("raceAvgLapTime : "
-          "${race.averageLapTimeMs} targetTime $targetLapMs");
-    }
     final remainingStops = race.remainingStops;
     final hasData = race.hasStrategyData;
 
@@ -46,13 +46,6 @@ class SmartphoneDashboard extends StatelessWidget {
           child: Column(
             children: [
               Expanded(
-                child: CurrentLapBox(
-                  currentLap: race.currentLapNumber,
-                  odometer: race.lapDistanceMeters,
-                ),
-              ),
-              const SizedBox(height: 5),
-              Expanded(
                 child: FuelStopBox(
                   pitWindowStart: race.predictedPitWindowStart,
                   pitWindowEnd: race.predictedPitWindowEnd,
@@ -61,6 +54,13 @@ class SmartphoneDashboard extends StatelessWidget {
                   isInPitLane: race.isInPitLane,
                   refuelTargetLitres: race.refuelTargetLitres,
                   finishesWithoutStopping: race.finishesWithoutStopping,
+                ),
+              ),
+              const SizedBox(height: 5),
+              Expanded(
+                child: CurrentLapBox(
+                  currentLap: race.currentLapNumber,
+                  odometer: race.lapDistanceMeters,
                 ),
               ),
               const SizedBox(height: 5),
@@ -80,14 +80,14 @@ class SmartphoneDashboard extends StatelessWidget {
           child: Column(
             children: [
               Expanded(
-                child: FuelLevelBox(fuelLevel: telemetry.fuelLevel),
-              ),
-              const SizedBox(height: 5),
-              Expanded(
                 child: RemainingStopsBox(
                   stops: remainingStops,
                   hasData: hasData,
                 ),
+              ),
+              const SizedBox(height: 5),
+              Expanded(
+                child: FuelLevelBox(fuelLevel: telemetry.fuelLevel),
               ),
               const SizedBox(height: 5),
               Expanded(
