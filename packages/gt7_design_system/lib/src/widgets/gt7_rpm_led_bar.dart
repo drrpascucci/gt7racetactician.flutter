@@ -13,7 +13,9 @@ class Gt7RpmLedBar extends StatelessWidget {
     this.label,
     this.totalLeds = 20,
     this.compact = false,
-    this.gear = 0
+    this.gear = 0,
+    this.shortShiftRpm,
+    this.shortShiftColor = Colors.orange,
   });
 
   final double rpm;
@@ -25,6 +27,35 @@ class Gt7RpmLedBar extends StatelessWidget {
   final String? label;
   final int totalLeds;
   final bool compact;
+
+  /// Fuel-saving shift point, below the engine's own [limit]. The LEDs keep
+  /// following the engine; the ones past this point sit on [shortShiftColor],
+  /// and the whole bar turns that colour once [rpm] reaches it. Null (or not
+  /// below [limit]) when no short shift is set.
+  final double? shortShiftRpm;
+  final Color shortShiftColor;
+
+  bool get _hasShortShift =>
+      shortShiftRpm != null && shortShiftRpm! > 0 && shortShiftRpm! < limit;
+
+  /// Whether the LED at [index] lights up only past the short-shift point.
+  bool isPastShortShift(int index) {
+    if (!_hasShortShift) return false;
+    return ledThresholdRpm(index: index, limit: limit, totalLeds: totalLeds) >
+        shortShiftRpm!;
+  }
+
+  /// Engine speed at which the LED at [index] lights up (see
+  /// [activeLedCountFor]).
+  static double ledThresholdRpm({
+    required int index,
+    required double limit,
+    int totalLeds = 20,
+    double startThreshold = 0.80,
+  }) {
+    final step = limit * (1 - startThreshold) / totalLeds;
+    return limit * startThreshold + index * step;
+  }
 
   static bool shouldBlink({
     required double rpm,
@@ -65,35 +96,48 @@ class Gt7RpmLedBar extends StatelessWidget {
     final activeLeds = blink
         ? totalLeds
         : activeLedCountFor(rpm: rpm, limit: limit, pTotalLeds: totalLeds);
+    final shortShiftReached = _hasShortShift && rpm >= shortShiftRpm!;
 
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: [
-            for (var index = 0; index < totalLeds; index++)
-              Expanded(
-                child: Container(
-                  key: ValueKey('gt7-led-$index'),
-                  height: ledHeight,
-                  constraints: BoxConstraints(maxWidth: ledHeight),
-                  margin: EdgeInsets.only(
-                    right: index == totalLeds - 1 ? 0 : Gt7Spacing.xxs,
-                  ),
-                  decoration: BoxDecoration(
-                    color: _ledColor(
-                      index: index,
-                      gt7: gt7,
-                      activeLeds: activeLeds,
-                      blink: blink,
+        DecoratedBox(
+          key: const ValueKey('gt7-led-bar'),
+          decoration: BoxDecoration(
+            color: shortShiftReached ? shortShiftColor : null,
+          ),
+          child: Row(
+            children: [
+              for (var index = 0; index < totalLeds; index++)
+                Expanded(
+                  // The gap belongs to the cell, so the short-shift band
+                  // behind the LEDs runs without breaks.
+                  child: Container(
+                    key: ValueKey('gt7-led-cell-$index'),
+                    color: isPastShortShift(index) ? shortShiftColor : null,
+                    padding: EdgeInsets.only(
+                      right: index == totalLeds - 1 ? 0 : Gt7Spacing.xxs,
                     ),
-                    shape: BoxShape.circle,
-                    border: Border.all(color: gt7.ledOutline),
+                    child: Container(
+                      key: ValueKey('gt7-led-$index'),
+                      height: ledHeight,
+                      constraints: BoxConstraints(maxWidth: ledHeight),
+                      decoration: BoxDecoration(
+                        color: _ledColor(
+                          index: index,
+                          gt7: gt7,
+                          activeLeds: activeLeds,
+                          blink: blink,
+                        ),
+                        shape: BoxShape.circle,
+                        border: Border.all(color: gt7.ledOutline),
+                      ),
+                    ),
                   ),
                 ),
-              ),
-          ],
+            ],
+          ),
         ),
         if (label != null) ...[
           const SizedBox(height: Gt7Spacing.sm),

@@ -17,14 +17,21 @@ class DashboardTopBar extends StatelessWidget {
     final gear = telemetry.currentGear;
     final packet = telemetry.packet;
 
-    // The LEDs fill up towards the shift point and flash on reaching it.
-    // 100% is the game's own shift light; a short-shift setting moves the
-    // flash earlier by that percentage.
+    // Two separate readings: the LEDs follow the engine, filling up towards
+    // the game's own shift light and flashing on it; a short-shift setting
+    // (below 100%) only paints the fuel-saving zone orange behind them.
     final rpmLimit = ShiftPoint.targetRpm(
       revWarningRpm: packet?.minAlertRpm ?? 0,
       revLimiterRpm: packet?.maxAlertRpm ?? 0,
-      shiftPercentage: config.shiftPercentage,
+      shiftPercentage: 100,
     );
+    final shortShiftRpm = config.shiftPercentage < 100
+        ? ShiftPoint.targetRpm(
+            revWarningRpm: packet?.minAlertRpm ?? 0,
+            revLimiterRpm: packet?.maxAlertRpm ?? 0,
+            shiftPercentage: config.shiftPercentage,
+          )
+        : null;
 
     final gearLabel = telemetry.currentGear == 15 ? 'N' : telemetry.currentGear == 0 ? 'R' : telemetry.currentGear.toString();
 
@@ -96,6 +103,8 @@ class DashboardTopBar extends StatelessWidget {
               rpm: rpm,
               limit: rpmLimit,
               blinkAboveRpm: rpmLimit,
+              shortShiftRpm: shortShiftRpm,
+              shortShiftColor: Colors.orange,
               compact: true,
               totalLeds: config.viewMode == DashboardViewMode.smartphone ? 20 : 30,
               gear: gear,

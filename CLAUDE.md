@@ -271,10 +271,13 @@ un target che mescola giri asciutti e bagnati nella stessa proporzione.
 
 ## Luci di cambiata
 
-100% = la spia di cambiata di GT7 (`minAlertRpm`); lo short shift ne prende
-la percentuale (`ShiftPoint.targetRpm`). I LED si riempiono fino a quel punto e
-lampeggiano lì. Prima la base era `maxAlertRpm` e il lampeggio restava su
-`minAlertRpm`: a 90% le luci erano identiche a quelle del gioco.
+Due informazioni separate. I LED seguono **sempre il regime del motore**: si
+riempiono fino alla spia di cambiata di GT7 (`minAlertRpm`) e lampeggiano lì,
+qualunque sia lo short shift. Lo short shift (`ShiftPoint.targetRpm`, solo se
+sotto il 100%) segna la **zona di risparmio carburante**: i LED che si
+accendono oltre quel regime stanno su sfondo arancio (`Colors.orange`, lo
+stesso di BOX), e raggiunto lo short shift tutta la barra prende lo sfondo
+arancio. Prima lo short shift spostava il lampeggio e mescolava le due cose.
 
 ## Report di fine gara
 

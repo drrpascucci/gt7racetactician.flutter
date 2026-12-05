@@ -246,39 +246,78 @@ void main() {
       packet: testPacket(engineRpm: rpm, minAlertRpm: 8000, maxAlertRpm: 9000),
     );
 
-    // Live test: at 90% the lights flashed where the game's did. They flashed
-    // at the game's shift light whatever the setting.
-    testWidgets('a short-shift setting moves the flash earlier', (
+    Color? cellColor(WidgetTester tester, int i) => tester
+        .widget<Container>(find.byKey(ValueKey('gt7-led-cell-$i')))
+        .color;
+    Color? barColor(WidgetTester tester) =>
+        (tester
+                    .widget<DecoratedBox>(find.byKey(const ValueKey('gt7-led-bar')))
+                    .decoration
+                as BoxDecoration)
+            .color;
+
+    // The LEDs read the engine; the short shift only paints the fuel-saving
+    // zone orange behind them.
+    testWidgets('LEDs follow the engine whatever the short shift', (
       tester,
     ) async {
       landscape(tester);
-      await tester.pumpWidget(
-        dashboard(telemetry: at(7250), shiftPercentage: 90),
-      );
-      expect(ledBar(tester).limit, 7200);
-      expect(ledBar(tester).blinkAboveRpm, 7200);
-      expect(
-        Gt7RpmLedBar.shouldBlink(
-          rpm: 7250,
-          limit: ledBar(tester).limit,
-          blinkAboveRpm: ledBar(tester).blinkAboveRpm,
-        ),
-        isTrue,
-      );
+      for (final percent in [90, 100]) {
+        await tester.pumpWidget(
+          dashboard(telemetry: at(7250), shiftPercentage: percent),
+        );
+        expect(ledBar(tester).limit, 8000);
+        expect(ledBar(tester).blinkAboveRpm, 8000);
+        expect(
+          Gt7RpmLedBar.shouldBlink(
+            rpm: 7250,
+            limit: ledBar(tester).limit,
+            blinkAboveRpm: ledBar(tester).blinkAboveRpm,
+          ),
+          isFalse,
+        );
+      }
+    });
 
-      // 100% is the game's own shift light.
+    testWidgets('LEDs past the short shift sit on orange', (tester) async {
+      landscape(tester);
+      // 90% of 8000 = 7200; 30 LEDs from 6400 in steps of ~53 rpm.
       await tester.pumpWidget(
-        dashboard(telemetry: at(7250), shiftPercentage: 100),
+        dashboard(telemetry: at(7000), shiftPercentage: 90),
       );
-      expect(ledBar(tester).limit, 8000);
+      final bar = ledBar(tester);
+      expect(bar.shortShiftRpm, 7200);
+      final first = List.generate(bar.totalLeds, (i) => i)
+          .firstWhere(bar.isPastShortShift);
       expect(
-        Gt7RpmLedBar.shouldBlink(
-          rpm: 7250,
-          limit: ledBar(tester).limit,
-          blinkAboveRpm: ledBar(tester).blinkAboveRpm,
+        Gt7RpmLedBar.ledThresholdRpm(
+          index: first,
+          limit: 8000,
+          totalLeds: bar.totalLeds,
         ),
-        isFalse,
+        greaterThan(7200),
       );
+      expect(cellColor(tester, first - 1), isNull);
+      expect(cellColor(tester, first), Colors.orange);
+      expect(cellColor(tester, bar.totalLeds - 1), Colors.orange);
+      expect(barColor(tester), isNull); // 7000 rpm: not there yet
+
+      await tester.pumpWidget(
+        dashboard(telemetry: at(7200), shiftPercentage: 90),
+      );
+      expect(barColor(tester), Colors.orange);
+    });
+
+    testWidgets('no short shift, no orange', (tester) async {
+      landscape(tester);
+      await tester.pumpWidget(
+        dashboard(telemetry: at(7900), shiftPercentage: 100),
+      );
+      expect(ledBar(tester).shortShiftRpm, isNull);
+      for (var i = 0; i < ledBar(tester).totalLeds; i++) {
+        expect(cellColor(tester, i), isNull);
+      }
+      expect(barColor(tester), isNull);
     });
   });
 }
