@@ -39,7 +39,7 @@ class RaceSettingsPanelState extends State<RaceSettingsPanel> {
     _pitLaneController = TextEditingController(
       text: '${config.pitLaneTime.inSeconds}',
     );
-    _shiftPercentage = config.shiftPercentage.toDouble().clamp(75.0, 100.0);
+    _shiftPercentage = config.shiftPercentage.toDouble().clamp(80.0, 100.0);
     _fuelReservePercent = _clampReserve(config.fuelReservePercent);
     _raceType = config.raceType;
     _tyreColdMax = config.tyreColdMax.toDouble().clamp(40.0, 150.0);
@@ -67,7 +67,7 @@ class RaceSettingsPanelState extends State<RaceSettingsPanel> {
       }
       // Only resync slider when persisted value actually changed (not during drag)
       if (config.shiftPercentage != oldConfig.shiftPercentage) {
-        _shiftPercentage = config.shiftPercentage.toDouble().clamp(75.0, 100.0);
+        _shiftPercentage = config.shiftPercentage.toDouble().clamp(80.0, 100.0);
       }
       if (config.fuelReservePercent != oldConfig.fuelReservePercent) {
         _fuelReservePercent = _clampReserve(config.fuelReservePercent);
@@ -297,9 +297,9 @@ class RaceSettingsPanelState extends State<RaceSettingsPanel> {
   Widget _shiftSlider() => _labeledSlider(
     label: 'Shift\n${_shiftPercentage.round()}%',
     value: _shiftPercentage,
-    min: 75,
+    min: 80,
     max: 100,
-    divisions: 25,
+    divisions: 20,
     onChanged: (v) => setState(() => _shiftPercentage = v),
   );
 

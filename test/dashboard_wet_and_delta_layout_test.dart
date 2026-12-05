@@ -278,11 +278,45 @@ void main() {
       }
     });
 
+    testWidgets('the LEDs cover 70-100%, the extra low band green', (
+      tester,
+    ) async {
+      landscape(tester);
+      await tester.pumpWidget(
+        dashboard(telemetry: at(6000), shiftPercentage: 100),
+      );
+      final bar = ledBar(tester);
+      expect(bar.startThreshold, 0.70);
+      Color ledColor(int i) =>
+          (tester.widget<Container>(find.byKey(ValueKey('gt7-led-$i')))
+                      .decoration
+                  as BoxDecoration)
+              .color!;
+      // 6000 rpm is 75% of the shift light: some LEDs already lit.
+      final lit = Gt7RpmLedBar.activeLedCountFor(
+        rpm: 6000,
+        limit: 8000,
+        pTotalLeds: bar.totalLeds,
+        startThreshold: 0.70,
+      );
+      expect(lit, greaterThan(0));
+      // Everything below 80% is plain green, as the first LED was before.
+      final green = ledColor(0);
+      for (var i = 0; i < lit; i++) {
+        expect(ledColor(i), green);
+      }
+      // Above 80% the old green → red ramp, ending in red.
+      await tester.pumpWidget(
+        dashboard(telemetry: at(7990), shiftPercentage: 100),
+      );
+      expect(ledColor(bar.totalLeds - 1), isNot(green));
+    });
+
     testWidgets('a strip marks the short shift: blue below, orange past', (
       tester,
     ) async {
       landscape(tester);
-      // 90% of 8000 = 7200; 30 LEDs from 6400 in steps of ~53 rpm.
+      // 90% of 8000 = 7200; the LEDs start at 70% (5600).
       await tester.pumpWidget(
         dashboard(telemetry: at(7000), shiftPercentage: 90),
       );
@@ -295,6 +329,7 @@ void main() {
           index: first,
           limit: 8000,
           totalLeds: bar.totalLeds,
+          startThreshold: bar.startThreshold,
         ),
         greaterThan(7200),
       );

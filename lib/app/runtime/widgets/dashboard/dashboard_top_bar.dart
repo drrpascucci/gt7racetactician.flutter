@@ -106,6 +106,8 @@ class DashboardTopBar extends StatelessWidget {
               shortShiftRpm: shortShiftRpm,
               shortShiftColor: Colors.orange,
               compact: true,
+              // 70–100% of the shift light; the extra 70–80% band is green.
+              startThreshold: 0.70,
               // More LEDs in the room the rev figure left: same size,
               // finer steps.
               totalLeds: config.viewMode == DashboardViewMode.smartphone ? 24 : 36,

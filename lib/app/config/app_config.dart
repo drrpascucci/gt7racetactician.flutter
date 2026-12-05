@@ -45,7 +45,7 @@ class AppConfig {
   final int targetLaps;
   final Duration targetRaceTime;
   final Duration pitLaneTime;
-  /// Short shift warning threshold as a percentage (75-100%) of max alert RPM.
+  /// Short shift warning threshold as a percentage (80-100%) of max alert RPM.
   final int shiftPercentage;
   final bool rawLoggingEnabled;
   final double replaySpeedMultiplier;
@@ -163,7 +163,7 @@ class AppConfig {
           minimum: 0,
         ),
       ),
-      shiftPercentage: _readInt(json['shiftPercentage'], defaults.shiftPercentage, minimum: 75).clamp(75, 100),
+      shiftPercentage: _readInt(json['shiftPercentage'], defaults.shiftPercentage, minimum: 80).clamp(80, 100),
       rawLoggingEnabled:
           (json['rawLoggingEnabled'] as bool?) ?? defaults.rawLoggingEnabled,
       replaySpeedMultiplier: _readDouble(

@@ -17,6 +17,7 @@ class Gt7RpmLedBar extends StatelessWidget {
     this.shortShiftRpm,
     this.shortShiftColor = Colors.orange,
     this.belowShortShiftColor = const Color(0xFF81D4FA),
+    this.startThreshold = 0.80,
   });
 
   final double rpm;
@@ -29,6 +30,11 @@ class Gt7RpmLedBar extends StatelessWidget {
   final String? label;
   final int totalLeds;
   final bool compact;
+
+  /// Fraction of [limit] at which the first LED lights up. Below 0.80 the
+  /// extra LEDs at the bottom stay green: the colour bands are tied to the
+  /// engine speed (80% and up), not to the LED position.
+  final double startThreshold;
 
   /// Fuel-saving shift point, below the engine's own [limit]. The LEDs keep
   /// following the engine; a [shortShiftColor] strip runs under the ones past
@@ -61,7 +67,12 @@ class Gt7RpmLedBar extends StatelessWidget {
   /// Whether the LED at [index] lights up only past the short-shift point.
   bool isPastShortShift(int index) {
     if (!_hasShortShift) return false;
-    return ledThresholdRpm(index: index, limit: limit, totalLeds: totalLeds) >
+    return ledThresholdRpm(
+          index: index,
+          limit: limit,
+          totalLeds: totalLeds,
+          startThreshold: startThreshold,
+        ) >
         shortShiftRpm!;
   }
 
@@ -124,7 +135,12 @@ class Gt7RpmLedBar extends StatelessWidget {
     );
     final activeLeds = blink
         ? totalLeds
-        : activeLedCountFor(rpm: rpm, limit: limit, pTotalLeds: totalLeds);
+        : activeLedCountFor(
+            rpm: rpm,
+            limit: limit,
+            pTotalLeds: totalLeds,
+            startThreshold: startThreshold,
+          );
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -222,7 +238,22 @@ class Gt7RpmLedBar extends StatelessWidget {
       return gt7.ledOff;
     }
 
-    final progress = totalLeds == 1 ? 1.0 : index / (totalLeds - 1);
+    // Colour by the engine speed the LED stands for, on the original 80%
+    // scale: green below 80%, then green → yellow → red as before.
+    const colourStart = 0.80;
+    final colourStep = (1 - colourStart) / totalLeds;
+    final fraction = ledThresholdRpm(
+      index: index,
+      limit: 1,
+      totalLeds: totalLeds,
+      startThreshold: startThreshold,
+    );
+    if (fraction < colourStart) {
+      return gt7.highlight;
+    }
+    final lastStart = colourStart + (totalLeds - 1) * colourStep;
+    final progress = ((fraction - colourStart) / (lastStart - colourStart))
+        .clamp(0.0, 1.0);
 
     if (progress < 0.6) {
       return Color.lerp(gt7.highlight, gt7.predicted, progress / 0.6)!;
