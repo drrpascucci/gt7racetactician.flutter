@@ -11,7 +11,7 @@ void main() async {
     appName: "GT7 Tactician",
     packageName: "it.pasqc.gt7_tactician",
     buildNumber: "0",
-    version: "0.3.2",
+    version: "0.3.3",
   );
 
   // Set system UI configuration but don't await to avoid blocking app startup

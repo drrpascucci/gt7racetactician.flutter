@@ -3,6 +3,7 @@ import 'package:gt7_design_system/gt7_design_system.dart';
 
 import '../../app_runtime_controller.dart';
 import '../common/app_button.dart';
+import '../../../tour/app_tour.dart';
 import '../report/race_report_view.dart';
 import 'connection_panel.dart';
 import 'debug_telemetry_panel.dart';
@@ -46,6 +47,14 @@ class _RuntimeSettingsScreenState extends State<RuntimeSettingsScreen> {
                 style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
               ),
               iconTheme: const IconThemeData(color: Colors.white),
+              actions: [
+                IconButton(
+                  key: const Key('open-tour'),
+                  tooltip: 'Tour',
+                  icon: const Icon(Icons.help_outline, color: Colors.white),
+                  onPressed: () => openAppTour(context),
+                ),
+              ],
               bottom: const TabBar(
                 indicatorColor: Colors.white,
                 labelColor: Colors.white,

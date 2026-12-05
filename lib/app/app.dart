@@ -8,6 +8,7 @@ import 'config/shared_preferences_app_config_store.dart';
 import 'runtime/app_runtime_controller.dart';
 import 'runtime/runtime_shell.dart';
 import 'splash/splash_screen.dart';
+import 'tour/app_tour.dart';
 
 class GT7RaceTactician extends StatefulWidget {
   const GT7RaceTactician({super.key});
@@ -21,6 +22,9 @@ class _GT7RaceTacticianState extends State<GT7RaceTactician>
   late final AppConfigService _configService;
   late final AppRuntimeController _runtimeController;
   bool _splashDone = false;
+
+  /// First launch: the tour comes before anything else.
+  bool _showTour = false;
 
   @override
   void initState() {
@@ -55,11 +59,20 @@ class _GT7RaceTacticianState extends State<GT7RaceTactician>
     }
   }
 
-  void _onSplashReady() {
+  Future<void> _onSplashReady() async {
+    final seen = await AppTourStore.seen();
     if (!mounted) {
       return;
     }
-    setState(() => _splashDone = true);
+    setState(() {
+      _splashDone = true;
+      _showTour = !seen;
+    });
+  }
+
+  void _onTourDone() {
+    AppTourStore.markSeen();
+    setState(() => _showTour = false);
   }
 
   @override
@@ -68,9 +81,11 @@ class _GT7RaceTacticianState extends State<GT7RaceTactician>
       title: 'GT7 Telemetry',
       theme: Gt7AppTheme.light(),
       darkTheme: Gt7AppTheme.dark(),
-      home: _splashDone
-          ? RuntimeShell(controller: _runtimeController)
-          : SplashScreen(onReady: _onSplashReady),
+      home: !_splashDone
+          ? SplashScreen(onReady: _onSplashReady)
+          : _showTour
+              ? AppTourScreen(onDone: _onTourDone)
+              : RuntimeShell(controller: _runtimeController),
     );
   }
 }
