@@ -33,6 +33,14 @@ class DashboardTopBar extends StatelessWidget {
           )
         : null;
 
+    // Time to change up for the fuel-saving shift point: the gear box turns
+    // orange, where the driver already looks for the gear.
+    final changeUp = Gt7RpmLedBar.shortShiftReached(
+      rpm: rpm,
+      shortShiftRpm: shortShiftRpm,
+      limit: rpmLimit,
+    );
+
     final gearLabel = telemetry.currentGear == 15 ? 'N' : telemetry.currentGear == 0 ? 'R' : telemetry.currentGear.toString();
 
     return Container(
@@ -52,50 +60,42 @@ class DashboardTopBar extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 6),
-          //Selected Gear
+          // Selected gear. At the short shift it turns orange with an up
+          // arrow: the call to change up, where the driver looks for the gear.
+          // Fixed width, so the arrow does not push the LEDs aside.
           Container(
+            key: const Key('gear-box'),
             decoration: BoxDecoration(
-              color: Colors.black,
+              color: changeUp ? Colors.orange : Colors.black,
               borderRadius: BorderRadius.circular(5),
               border: Border.all(color: const Color(0xFF545454), width: 1),
             ),
             child: SizedBox(
-              width: 30,
-              child: Text(
-               gearLabel,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  color: Color(0xFF00E676),
-                  fontSize: 28,
-                  fontWeight: FontWeight.bold,
-
-                ),
+              width: 78,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    gearLabel,
+                    style: TextStyle(
+                      color: changeUp ? Colors.black : const Color(0xFF00E676),
+                      fontSize: 36,
+                      height: 1.15,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  if (changeUp)
+                    const Icon(
+                      Icons.arrow_upward,
+                      key: Key('gear-change-up'),
+                      color: Colors.black,
+                      size: 30,
+                    ),
+                ],
               ),
             ),
           ),
-          const SizedBox(width: 6),
-          // RPM display: value text + thin progress bar
-          Container(
-            decoration: BoxDecoration(
-              color: Colors.black,
-              borderRadius: BorderRadius.circular(5),
-              border: Border.all(color: const Color(0xFF545454), width: 1),
-            ),
-            padding: EdgeInsets.fromLTRB(0, 0, 5, 0),
-            child: SizedBox(
-              width: 120,
-              child: Text(
-                rpm.toStringAsFixed(0),
-                textAlign: TextAlign.right,
-                style: const TextStyle(
-                  color: Color(0xFF00E676),
-                  fontSize: 28,
-                  fontWeight: FontWeight.bold,
-
-                ),
-              ),
-            ),
-          ),
+          // No rev figure: the LEDs carry the engine speed.
           const SizedBox(width: 20),
           // Gear LED bar — fills remaining space
           Expanded(
@@ -106,7 +106,9 @@ class DashboardTopBar extends StatelessWidget {
               shortShiftRpm: shortShiftRpm,
               shortShiftColor: Colors.orange,
               compact: true,
-              totalLeds: config.viewMode == DashboardViewMode.smartphone ? 20 : 30,
+              // More LEDs in the room the rev figure left: same size,
+              // finer steps.
+              totalLeds: config.viewMode == DashboardViewMode.smartphone ? 24 : 36,
               gear: gear,
             ),
           ),

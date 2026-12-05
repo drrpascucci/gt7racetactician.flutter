@@ -246,18 +246,17 @@ void main() {
       packet: testPacket(engineRpm: rpm, minAlertRpm: 8000, maxAlertRpm: 9000),
     );
 
-    Color? cellColor(WidgetTester tester, int i) => tester
-        .widget<Container>(find.byKey(ValueKey('gt7-led-cell-$i')))
+    Color? stripColor(WidgetTester tester, int i) => tester
+        .widget<Container>(find.byKey(ValueKey('gt7-strip-$i')))
         .color;
-    Color? barColor(WidgetTester tester) =>
-        (tester
-                    .widget<DecoratedBox>(find.byKey(const ValueKey('gt7-led-bar')))
-                    .decoration
+    Color? gearBoxColor(WidgetTester tester) =>
+        (tester.widget<Container>(find.byKey(const Key('gear-box'))).decoration
                 as BoxDecoration)
             .color;
+    final changeUpArrow = find.byKey(const Key('gear-change-up'));
 
-    // The LEDs read the engine; the short shift only paints the fuel-saving
-    // zone orange behind them.
+    // The LEDs read the engine; the short shift is a strip under them and
+    // the change-up call is on the gear box.
     testWidgets('LEDs follow the engine whatever the short shift', (
       tester,
     ) async {
@@ -279,7 +278,7 @@ void main() {
       }
     });
 
-    testWidgets('LEDs past the short shift sit on orange', (tester) async {
+    testWidgets('a strip marks the LEDs past the short shift', (tester) async {
       landscape(tester);
       // 90% of 8000 = 7200; 30 LEDs from 6400 in steps of ~53 rpm.
       await tester.pumpWidget(
@@ -297,27 +296,38 @@ void main() {
         ),
         greaterThan(7200),
       );
-      expect(cellColor(tester, first - 1), isNull);
-      expect(cellColor(tester, first), Colors.orange);
-      expect(cellColor(tester, bar.totalLeds - 1), Colors.orange);
-      expect(barColor(tester), isNull); // 7000 rpm: not there yet
+      expect(stripColor(tester, first - 1), isNull);
+      expect(stripColor(tester, first), Colors.orange);
+      expect(stripColor(tester, bar.totalLeds - 1), Colors.orange);
+    });
+
+    testWidgets('the gear box calls the change up at the short shift', (
+      tester,
+    ) async {
+      landscape(tester);
+      await tester.pumpWidget(
+        dashboard(telemetry: at(7000), shiftPercentage: 90),
+      );
+      expect(gearBoxColor(tester), Colors.black);
+      expect(changeUpArrow, findsNothing);
 
       await tester.pumpWidget(
         dashboard(telemetry: at(7200), shiftPercentage: 90),
       );
-      expect(barColor(tester), Colors.orange);
+      expect(gearBoxColor(tester), Colors.orange);
+      expect(changeUpArrow, findsOneWidget);
+      expect(find.text('7200'), findsNothing); // no rev figure
     });
 
-    testWidgets('no short shift, no orange', (tester) async {
+    testWidgets('no short shift: no strip, no call', (tester) async {
       landscape(tester);
       await tester.pumpWidget(
         dashboard(telemetry: at(7900), shiftPercentage: 100),
       );
       expect(ledBar(tester).shortShiftRpm, isNull);
-      for (var i = 0; i < ledBar(tester).totalLeds; i++) {
-        expect(cellColor(tester, i), isNull);
-      }
-      expect(barColor(tester), isNull);
+      expect(find.byKey(const ValueKey('gt7-short-shift-strip')), findsNothing);
+      expect(gearBoxColor(tester), Colors.black);
+      expect(changeUpArrow, findsNothing);
     });
   });
 }

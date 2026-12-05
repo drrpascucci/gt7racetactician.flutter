@@ -21,6 +21,7 @@ class Gt7RpmLedBar extends StatelessWidget {
   final double rpm;
   final double limit;
   final int gear;
+
   /// When set, LEDs blink when [rpm] >= [blinkAboveRpm].
   /// Falls back to 98% of [limit] when null.
   final double? blinkAboveRpm;
@@ -29,14 +30,24 @@ class Gt7RpmLedBar extends StatelessWidget {
   final bool compact;
 
   /// Fuel-saving shift point, below the engine's own [limit]. The LEDs keep
-  /// following the engine; the ones past this point sit on [shortShiftColor],
-  /// and the whole bar turns that colour once [rpm] reaches it. Null (or not
-  /// below [limit]) when no short shift is set.
+  /// following the engine; a [shortShiftColor] strip runs under the ones past
+  /// this point. Null (or not below [limit]) when no short shift is set.
   final double? shortShiftRpm;
   final Color shortShiftColor;
 
   bool get _hasShortShift =>
       shortShiftRpm != null && shortShiftRpm! > 0 && shortShiftRpm! < limit;
+
+  /// Whether [rpm] has reached the short shift: time to change up.
+  static bool shortShiftReached({
+    required double rpm,
+    double? shortShiftRpm,
+    required double limit,
+  }) =>
+      shortShiftRpm != null &&
+      shortShiftRpm > 0 &&
+      shortShiftRpm < limit &&
+      rpm >= shortShiftRpm;
 
   /// Whether the LED at [index] lights up only past the short-shift point.
   bool isPastShortShift(int index) {
@@ -80,7 +91,7 @@ class Gt7RpmLedBar extends StatelessWidget {
     if (limit <= 0 || rpm < limit * startThreshold) {
       return 0;
     }
-    stepPercent = (1-startThreshold) / pTotalLeds;
+    stepPercent = (1 - startThreshold) / pTotalLeds;
 
     final step = limit * stepPercent;
     final rpmAboveThreshold = rpm - (limit * startThreshold);
@@ -92,53 +103,68 @@ class Gt7RpmLedBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final gt7 = context.gt7Theme;
     final ledHeight = compact ? 21.6 : 28.8;
-    final blink = shouldBlink(rpm: rpm, limit: limit, blinkAboveRpm: blinkAboveRpm);
+    final blink = shouldBlink(
+      rpm: rpm,
+      limit: limit,
+      blinkAboveRpm: blinkAboveRpm,
+    );
     final activeLeds = blink
         ? totalLeds
         : activeLedCountFor(rpm: rpm, limit: limit, pTotalLeds: totalLeds);
-    final shortShiftReached = _hasShortShift && rpm >= shortShiftRpm!;
 
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        DecoratedBox(
+        Row(
           key: const ValueKey('gt7-led-bar'),
-          decoration: BoxDecoration(
-            color: shortShiftReached ? shortShiftColor : null,
-          ),
-          child: Row(
+          children: [
+            for (var index = 0; index < totalLeds; index++)
+              Expanded(
+                child: Container(
+                  key: ValueKey('gt7-led-$index'),
+                  height: ledHeight,
+                  constraints: BoxConstraints(maxWidth: ledHeight),
+                  margin: EdgeInsets.only(
+                    right: index == totalLeds - 1 ? 0 : Gt7Spacing.xxs,
+                  ),
+                  decoration: BoxDecoration(
+                    color: _ledColor(
+                      index: index,
+                      gt7: gt7,
+                      activeLeds: activeLeds,
+                      blink: blink,
+                    ),
+                    shape: BoxShape.circle,
+                    border: Border.all(color: gt7.ledOutline),
+                  ),
+                ),
+              ),
+          ],
+        ),
+        // Fuel-saving zone: a strip under the LEDs past the short shift, like
+        // the red zone printed on a rev counter.
+        if (_hasShortShift) ...[
+          const SizedBox(height: 2),
+          Row(
+            key: const ValueKey('gt7-short-shift-strip'),
             children: [
               for (var index = 0; index < totalLeds; index++)
                 Expanded(
-                  // The gap belongs to the cell, so the short-shift band
-                  // behind the LEDs runs without breaks.
+                  // Same cells as the LEDs, gap included, so the strip lines
+                  // up with them and runs without breaks.
                   child: Container(
-                    key: ValueKey('gt7-led-cell-$index'),
+                    key: ValueKey('gt7-strip-$index'),
+                    height: 4,
                     color: isPastShortShift(index) ? shortShiftColor : null,
                     padding: EdgeInsets.only(
                       right: index == totalLeds - 1 ? 0 : Gt7Spacing.xxs,
-                    ),
-                    child: Container(
-                      key: ValueKey('gt7-led-$index'),
-                      height: ledHeight,
-                      constraints: BoxConstraints(maxWidth: ledHeight),
-                      decoration: BoxDecoration(
-                        color: _ledColor(
-                          index: index,
-                          gt7: gt7,
-                          activeLeds: activeLeds,
-                          blink: blink,
-                        ),
-                        shape: BoxShape.circle,
-                        border: Border.all(color: gt7.ledOutline),
-                      ),
                     ),
                   ),
                 ),
             ],
           ),
-        ),
+        ],
         if (label != null) ...[
           const SizedBox(height: Gt7Spacing.sm),
           DecoratedBox(

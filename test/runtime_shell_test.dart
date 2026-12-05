@@ -84,7 +84,8 @@ void main() {
 
     expect(tester.takeException(), isNull);
 
-    expect(find.text('7350'), findsOneWidget); // RPM readout
+    // No rev figure: the LEDs carry the engine speed.
+    expect(find.text('7350'), findsNothing);
     expect(find.text('START'), findsOneWidget);
     expect(find.text('CURRENT LAP'), findsOneWidget);
     expect(find.text('NEXT STOP'), findsOneWidget);
@@ -94,7 +95,7 @@ void main() {
     await _finish(tester, controller);
   });
 
-  testWidgets('keeps LEDs, RPM and controls visible on narrow widths', (
+  testWidgets('keeps LEDs, gear and controls visible on narrow widths', (
     tester,
   ) async {
     final controller = await _pumpDashboardShell(
@@ -106,8 +107,7 @@ void main() {
 
     expect(find.byKey(const ValueKey('gt7-led-0')), findsOneWidget);
     expect(find.byKey(const ValueKey('gt7-led-9')), findsOneWidget);
-    // The numeric RPM stays visible next to the LED bar.
-    expect(find.text('7350'), findsOneWidget);
+    expect(find.byKey(const Key('gear-box')), findsOneWidget);
     expect(find.text('START'), findsOneWidget);
     expect(find.byTooltip('Open settings'), findsOneWidget);
     expect(

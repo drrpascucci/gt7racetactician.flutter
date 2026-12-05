@@ -274,10 +274,17 @@ un target che mescola giri asciutti e bagnati nella stessa proporzione.
 Due informazioni separate. I LED seguono **sempre il regime del motore**: si
 riempiono fino alla spia di cambiata di GT7 (`minAlertRpm`) e lampeggiano lì,
 qualunque sia lo short shift. Lo short shift (`ShiftPoint.targetRpm`, solo se
-sotto il 100%) segna la **zona di risparmio carburante**: i LED che si
-accendono oltre quel regime stanno su sfondo arancio (`Colors.orange`, lo
-stesso di BOX), e raggiunto lo short shift tutta la barra prende lo sfondo
-arancio. Prima lo short shift spostava il lampeggio e mescolava le due cose.
+sotto il 100%) è la **zona di risparmio carburante**: una striscia arancio
+(`Colors.orange`, lo stesso di BOX) sotto i LED che si accendono oltre quel
+regime. Raggiunto lo short shift, la casella della marcia diventa arancio con
+una freccia in su: è il segnale di cambiare. Il numero dei giri non c'è più:
+al suo posto una casella marcia più grande e più LED (24 in DELTA, 36 in
+LAPS). Provati e scartati: sfondo arancio pieno e bordi arancio sui LED.
+
+Su Android la vista Flutter, quando prende il fuoco (apertura automatica del
+report), poteva mostrare il riquadro di fuoco di sistema: un bordino lime
+attorno a tutta l'app, visto sull'emulatore. `MainActivity` lo disattiva
+(`defaultFocusHighlightEnabled = false`).
 
 ## Report di fine gara
 
