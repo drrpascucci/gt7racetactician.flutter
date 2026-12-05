@@ -278,7 +278,9 @@ void main() {
       }
     });
 
-    testWidgets('a strip marks the LEDs past the short shift', (tester) async {
+    testWidgets('a strip marks the short shift: blue below, orange past', (
+      tester,
+    ) async {
       landscape(tester);
       // 90% of 8000 = 7200; 30 LEDs from 6400 in steps of ~53 rpm.
       await tester.pumpWidget(
@@ -296,9 +298,24 @@ void main() {
         ),
         greaterThan(7200),
       );
-      expect(stripColor(tester, first - 1), isNull);
+      const blue = Color(0xFF81D4FA);
+      expect(stripColor(tester, 0), blue);
+      expect(stripColor(tester, first - 1), blue);
       expect(stripColor(tester, first), Colors.orange);
       expect(stripColor(tester, bar.totalLeds - 1), Colors.orange);
+      // A few pixels split the two parts, right at the short shift.
+      // The painted part of each cell, margin excluded.
+      Rect cell(int i) => tester.getRect(
+            find.descendant(
+              of: find.byKey(ValueKey('gt7-strip-$i')),
+              matching: find.byType(ColoredBox),
+            ),
+          );
+      expect(
+        cell(first).left - cell(first - 1).right,
+        moreOrLessEquals(Gt7RpmLedBar.stripGap),
+      );
+      expect(cell(first + 1).left, moreOrLessEquals(cell(first).right));
     });
 
     testWidgets('the gear box calls the change up at the short shift', (

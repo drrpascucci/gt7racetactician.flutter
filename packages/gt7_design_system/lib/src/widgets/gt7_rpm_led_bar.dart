@@ -16,6 +16,7 @@ class Gt7RpmLedBar extends StatelessWidget {
     this.gear = 0,
     this.shortShiftRpm,
     this.shortShiftColor = Colors.orange,
+    this.belowShortShiftColor = const Color(0xFF81D4FA),
   });
 
   final double rpm;
@@ -34,6 +35,14 @@ class Gt7RpmLedBar extends StatelessWidget {
   /// this point. Null (or not below [limit]) when no short shift is set.
   final double? shortShiftRpm;
   final Color shortShiftColor;
+
+  /// Strip colour under the LEDs up to the short shift, so the eye reads
+  /// where the fuel-saving limit falls. A small gap splits it from the
+  /// [shortShiftColor] part.
+  final Color belowShortShiftColor;
+
+  /// Gap between the two parts of the strip, at the short shift.
+  static const double stripGap = 4;
 
   bool get _hasShortShift =>
       shortShiftRpm != null && shortShiftRpm! > 0 && shortShiftRpm! < limit;
@@ -55,6 +64,11 @@ class Gt7RpmLedBar extends StatelessWidget {
     return ledThresholdRpm(index: index, limit: limit, totalLeds: totalLeds) >
         shortShiftRpm!;
   }
+
+  bool _isLastBelowShortShift(int index) =>
+      index < totalLeds - 1 &&
+      !isPastShortShift(index) &&
+      isPastShortShift(index + 1);
 
   /// Engine speed at which the LED at [index] lights up (see
   /// [activeLedCountFor]).
@@ -142,8 +156,8 @@ class Gt7RpmLedBar extends StatelessWidget {
               ),
           ],
         ),
-        // Fuel-saving zone: a strip under the LEDs past the short shift, like
-        // the red zone printed on a rev counter.
+        // Under the LEDs: light blue up to the short shift, orange past it,
+        // like the zones printed on a rev counter, split by a small gap.
         if (_hasShortShift) ...[
           const SizedBox(height: 2),
           Row(
@@ -152,14 +166,16 @@ class Gt7RpmLedBar extends StatelessWidget {
               for (var index = 0; index < totalLeds; index++)
                 Expanded(
                   // Same cells as the LEDs, gap included, so the strip lines
-                  // up with them and runs without breaks.
+                  // up with them and runs without breaks within each part.
                   child: Container(
                     key: ValueKey('gt7-strip-$index'),
                     height: 4,
-                    color: isPastShortShift(index) ? shortShiftColor : null,
-                    padding: EdgeInsets.only(
-                      right: index == totalLeds - 1 ? 0 : Gt7Spacing.xxs,
+                    margin: EdgeInsets.only(
+                      right: _isLastBelowShortShift(index) ? stripGap : 0,
                     ),
+                    color: isPastShortShift(index)
+                        ? shortShiftColor
+                        : belowShortShiftColor,
                   ),
                 ),
             ],
