@@ -271,12 +271,18 @@ un target che mescola giri asciutti e bagnati nella stessa proporzione.
 
 ## Luci di cambiata
 
-Due informazioni separate. I LED seguono **sempre il regime del motore**: si
-riempiono fino alla spia di cambiata di GT7 (`minAlertRpm`) e lampeggiano lì,
-qualunque sia lo short shift. Lo short shift (`ShiftPoint.targetRpm`, solo se
-sotto il 100%) è la **zona di risparmio carburante**: una striscia arancio
-(`Colors.orange`, lo stesso di BOX) sotto i LED che si accendono oltre quel
-regime. Raggiunto lo short shift, la casella della marcia diventa arancio con
+Due informazioni separate. I LED seguono **sempre il regime del motore**:
+coprono dal 70% al 100% della spia di cambiata di GT7 (`minAlertRpm`) e
+lampeggiano lì, qualunque sia lo short shift (`Gt7RpmLedBar.startThreshold`,
+fisso a 0,70 nel codice, non è un'impostazione). I colori restano legati al
+regime come quando la scala partiva dall'80%: la fascia 70–80% è verde, sopra
+la sfumatura verde → giallo → rosso di prima. Lo short shift
+(`ShiftPoint.targetRpm`, solo se sotto il 100%) si imposta fra **80% e
+100%**: sotto l'80% allo short shift i LED sarebbero ancora spenti. È la
+**zona di risparmio carburante**: sotto i LED una striscia azzurra
+(`0xFF81D4FA`) fino allo short shift e una arancio (`Colors.orange`, lo
+stesso di BOX) oltre, separate da 4 px proprio sul limite
+(`Gt7RpmLedBar.stripGap`). Raggiunto lo short shift, la casella della marcia diventa arancio con
 una freccia in su: è il segnale di cambiare. Il numero dei giri non c'è più:
 al suo posto una casella marcia più grande e più LED (24 in DELTA, 36 in
 LAPS). Provati e scartati: sfondo arancio pieno e bordi arancio sui LED.
@@ -285,6 +291,17 @@ Su Android la vista Flutter, quando prende il fuoco (apertura automatica del
 report), poteva mostrare il riquadro di fuoco di sistema: un bordino lime
 attorno a tutta l'app, visto sull'emulatore. `MainActivity` lo disattiva
 (`defaultFocusHighlightEnabled = false`).
+
+## Tour iniziale
+
+`AppTourScreen` (`lib/app/tour/app_tour.dart`): otto pagine a scorrimento
+(benvenuto, connessione, impostazioni di gara, contagiri con una
+`Gt7RpmLedBar` dimostrativa, barra gara, soste, asciutto/bagnato e viste,
+report), con SKIP, NEXT e DONE. Compare al **primo avvio**, dopo lo splash e
+prima della connessione; si riapre dal tasto **?** nella barra di Settings.
+Il "già visto" è in `SharedPreferences` (`gt7_tour_seen`, `AppTourStore`),
+separato dalla configurazione di gara. Se cambia il funzionamento descritto
+(LED, barra, soste, doppio tap) vanno aggiornati anche i testi del tour.
 
 ## Report di fine gara
 
@@ -308,8 +325,13 @@ l'app è in primo piano, senza plugin (il vecchio `wakelock` è deprecato).
 
 In verticale la dashboard usa `PortraitDashboard` (box due per riga, gomme a
 tutta larghezza) e la barra gara corre sul lato destro; il landscape resta il
-layout principale e non passa da quel codice. Il manifest usa `fullUser`, che
-rispetta il blocco rotazione del telefono.
+layout principale e non passa da quel codice.
+
+**Per ora il portrait è nascosto**: l'app resta in landscape
+(`setPreferredOrientations` in `main.dart` senza `portraitUp`, manifest
+`userLandscape`, che gira fra i due landscape rispettando il blocco
+rotazione). Il codice del portrait resta; per riattivarlo rimettere
+`portraitUp` e `fullUser`.
 
 ## Barra di avanzamento gara
 

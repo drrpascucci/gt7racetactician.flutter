@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:gt7_design_system/gt7_design_system.dart';
+import 'package:gt7_domain/gt7_domain.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../runtime/widgets/common/app_button.dart';
+import '../runtime/widgets/dashboard/race_progress_bar.dart';
 
 /// Whether the first-launch tour has been seen, kept apart from the race
 /// configuration: it is about the app, not about a race.
@@ -106,10 +108,35 @@ class AppTourScreen extends StatefulWidget {
             'save fuel.',
       ],
     ),
-    const TourPage(
+    TourPage(
       title: 'Race bar',
-      icon: Icons.linear_scale,
-      lines: [
+      // The real bar, mid-race: 10 laps of 4322 m, two stops still to come.
+      illustration: (context) => const SizedBox(
+        key: Key('tour-race-bar'),
+        width: 300,
+        height: RaceProgressBar.horizontalThickness,
+        child: RaceProgressBar(
+          axis: Axis.horizontal,
+          traveledMeters: 4322 * 2.4,
+          finishMeters: 4322 * 10,
+          trackLength: 4322,
+          pitStops: [
+            PlannedPitStop(
+              stopNumber: 1,
+              lap: 4,
+              raceMeters: 4322 * 4,
+              fuelAfterRefuelLitres: 62,
+            ),
+            PlannedPitStop(
+              stopNumber: 2,
+              lap: 7,
+              raceMeters: 4322 * 7,
+              fuelAfterRefuelLitres: 45,
+            ),
+          ],
+        ),
+      ),
+      lines: const [
         'The whole race on one line: the wheel is your car, the flag the '
             'finish.',
         'Each P mark is a planned stop, with the litres to have after '

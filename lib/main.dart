@@ -15,12 +15,12 @@ void main() async {
   );
 
   // Set system UI configuration but don't await to avoid blocking app startup
-  // Landscape is the main layout; portrait is allowed so the race progress bar
-  // can run vertically down the side of the dashboard.
+  // Landscape only for now: the portrait layout (PortraitDashboard) is kept
+  // in the code but hidden until it is ready. To bring it back add
+  // DeviceOrientation.portraitUp here and set the manifest to fullUser.
   SystemChrome.setPreferredOrientations([
     DeviceOrientation.landscapeLeft,
     DeviceOrientation.landscapeRight,
-    DeviceOrientation.portraitUp,
   ]);
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
 
