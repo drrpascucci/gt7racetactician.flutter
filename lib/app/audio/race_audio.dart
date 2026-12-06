@@ -99,6 +99,21 @@ class RaceAudioCoach {
     return remaining;
   }
 
+  /// A sample of [sample] for the TEST button in Settings, whatever mode is
+  /// saved.
+  void test(AudioMode sample) {
+    switch (sample) {
+      case AudioMode.voice:
+        output.speak(
+          '${lapsRemainingPhrase(12)}. ${nextPitPhrase(15)}',
+        );
+      case AudioMode.beeps:
+        output.play(AudioCue.box);
+      case AudioMode.silent:
+        break;
+    }
+  }
+
   // ---- Race calls, made by the dashboard with its banners. ----
 
   /// A new lap has started: voice only, beeps have no way to say a number.

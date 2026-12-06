@@ -7,6 +7,7 @@ import 'package:gt7_race_tactitian/app/config/app_config_service.dart';
 import 'package:gt7_race_tactitian/app/runtime/app_runtime_controller.dart';
 import 'package:gt7_race_tactitian/app/runtime/app_runtime_models.dart';
 import 'package:gt7_race_tactitian/app/runtime/widgets/dashboard/dashboard_toolbar.dart';
+import 'package:gt7_race_tactitian/app/runtime/widgets/settings/race_settings_panel.dart';
 
 import 'app_runtime_test.dart' show FakeDiscoveryGateway, FakeTelemetryGateway;
 
@@ -151,6 +152,15 @@ void main() {
       expect(output.played, [AudioCue.box, AudioCue.go]);
     });
 
+    test('TEST plays the picked mode, whatever is saved', () {
+      mode = AudioMode.silent;
+      coach.test(AudioMode.voice);
+      coach.test(AudioMode.beeps);
+      coach.test(AudioMode.silent);
+      expect(output.spoken, ['12 laps remaining. Next pit at lap 15']);
+      expect(output.played, [AudioCue.box]);
+    });
+
     test('voice mode speaks the race calls', () {
       coach.lapStarted('12 laps remaining');
       coach.boxThisLap();
@@ -200,6 +210,49 @@ void main() {
     await tester.tap(find.byKey(const Key('audio-voice')));
     await tester.pumpAndSettle();
     expect(current(), AudioMode.voice);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('TEST button beside the audio choice', (tester) async {
+    tester.view.physicalSize = const Size(914, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final tested = <AudioMode>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: RaceSettingsPanel(
+              initialConfig: AppConfig.defaults(),
+              onSave: (_) async {},
+              onTestAudio: tested.add,
+            ),
+          ),
+        ),
+      ),
+    );
+    final testButton = find.byKey(const Key('audio-test'));
+    expect(testButton, findsOneWidget);
+    // Beside the choice, on the same row.
+    expect(
+      tester.getCenter(testButton).dy,
+      moreOrLessEquals(
+        tester.getCenter(find.byKey(const Key('audio-mode'))).dy,
+        epsilon: 2,
+      ),
+    );
+    await tester.tap(testButton);
+    expect(tested, [AudioMode.voice]);
+
+    await tester.tap(find.text('BEEPS'));
+    await tester.pump();
+    await tester.tap(testButton);
+    expect(tested, [AudioMode.voice, AudioMode.beeps]);
+
+    await tester.tap(find.text('SILENT'));
+    await tester.pump();
+    await tester.tap(testButton);
+    expect(tested, hasLength(2));
     expect(tester.takeException(), isNull);
   });
 

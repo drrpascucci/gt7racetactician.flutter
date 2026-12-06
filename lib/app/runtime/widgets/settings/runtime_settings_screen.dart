@@ -4,6 +4,7 @@ import 'package:gt7_design_system/gt7_design_system.dart';
 import '../../app_runtime_controller.dart';
 import '../common/app_button.dart';
 import '../../../audio/voice_check.dart';
+import '../../../config/app_config.dart';
 import '../../../tour/app_tour.dart';
 import '../report/race_report_view.dart';
 import 'connection_panel.dart';
@@ -21,6 +22,20 @@ class RuntimeSettingsScreen extends StatefulWidget {
 
 class _RuntimeSettingsScreenState extends State<RuntimeSettingsScreen> {
   final _raceSettingsKey = GlobalKey<RaceSettingsPanelState>();
+
+  /// TEST button: the voice is checked first, so a phone that cannot speak
+  /// says why instead of staying silent.
+  Future<void> _testAudio(AudioMode mode) async {
+    if (mode == AudioMode.voice) {
+      final ready = await VoiceCheck.ensureVoiceReady(
+        context,
+        widget.controller.configService,
+        evenIfOff: true,
+      );
+      if (!ready) return;
+    }
+    widget.controller.audioCoach.test(mode);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -90,6 +105,7 @@ class _RuntimeSettingsScreenState extends State<RuntimeSettingsScreen> {
                                   key: _raceSettingsKey,
                                   initialConfig: config,
                                   onSave: widget.controller.updateConfig,
+                                  onTestAudio: _testAudio,
                                 ),
                               ],
                             ),

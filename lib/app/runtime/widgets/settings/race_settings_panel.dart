@@ -6,10 +6,18 @@ import '../../../config/app_config.dart';
 import '../runtime_ui_utils.dart';
 
 class RaceSettingsPanel extends StatefulWidget {
-  const RaceSettingsPanel({super.key, required this.initialConfig, required this.onSave});
+  const RaceSettingsPanel({
+    super.key,
+    required this.initialConfig,
+    required this.onSave,
+    this.onTestAudio,
+  });
 
   final AppConfig initialConfig;
   final Future<void> Function(AppConfig config) onSave;
+
+  /// Plays a sample of the audio mode picked (not saved yet).
+  final void Function(AudioMode mode)? onTestAudio;
 
   @override
   State<RaceSettingsPanel> createState() => RaceSettingsPanelState();
@@ -227,24 +235,20 @@ class RaceSettingsPanelState extends State<RaceSettingsPanel> {
     children: [
       Text('Audio', style: Theme.of(context).textTheme.titleSmall),
       const SizedBox(height: Gt7Spacing.xs),
-      SegmentedButton<AudioMode>(
-        key: const Key('audio-mode'),
-        showSelectedIcon: false,
-        segments: [
-          for (final mode in AudioMode.values)
-            ButtonSegment(
-              value: mode,
-              label: Text(audioModeLabel(mode)),
-              icon: Icon(switch (mode) {
-                AudioMode.silent => Icons.volume_off,
-                AudioMode.beeps => Icons.volume_up,
-                AudioMode.voice => Icons.record_voice_over,
-              }),
-            ),
+      Row(
+        children: [
+          Flexible(child: _audioModeSelector()),
+          const SizedBox(width: Gt7Spacing.md),
+          OutlinedButton.icon(
+            key: const Key('audio-test'),
+            onPressed: _audioMode == AudioMode.silent ||
+                    widget.onTestAudio == null
+                ? null
+                : () => widget.onTestAudio!(_audioMode),
+            icon: const Icon(Icons.play_arrow),
+            label: const Text('TEST'),
+          ),
         ],
-        selected: {_audioMode},
-        onSelectionChanged: (selection) =>
-            setState(() => _audioMode = selection.first),
       ),
       Text(
         switch (_audioMode) {
@@ -261,6 +265,34 @@ class RaceSettingsPanelState extends State<RaceSettingsPanel> {
       ),
     ],
   );
+
+  Widget _audioModeSelector() => SegmentedButton<AudioMode>(
+        key: const Key('audio-mode'),
+        showSelectedIcon: false,
+        // The unselected options must still read on the black panel.
+        style: ButtonStyle(
+          foregroundColor: WidgetStateProperty.resolveWith(
+            (states) => states.contains(WidgetState.selected)
+                ? Colors.black
+                : Colors.white70,
+          ),
+        ),
+        segments: [
+          for (final mode in AudioMode.values)
+            ButtonSegment(
+              value: mode,
+              label: Text(audioModeLabel(mode)),
+              icon: Icon(switch (mode) {
+                AudioMode.silent => Icons.volume_off,
+                AudioMode.beeps => Icons.volume_up,
+                AudioMode.voice => Icons.record_voice_over,
+              }),
+            ),
+        ],
+        selected: {_audioMode},
+        onSelectionChanged: (selection) =>
+            setState(() => _audioMode = selection.first),
+      );
 
   Widget _trackField() => TextField(
     controller: _trackController,

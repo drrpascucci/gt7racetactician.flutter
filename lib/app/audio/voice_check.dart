@@ -128,19 +128,26 @@ class VoiceCheck {
   @visibleForTesting
   static bool forceInTests = false;
 
-  static Future<void> ensureVoiceReady(
+  /// Returns whether the voice can speak. [evenIfOff] checks even when the
+  /// voice is not the saved mode (the TEST button in Settings).
+  static Future<bool> ensureVoiceReady(
     BuildContext context,
-    AppConfigService configService,
-  ) async {
-    if (!_enabled || configService.config.audioMode != AudioMode.voice) {
-      return;
+    AppConfigService configService, {
+    bool evenIfOff = false,
+  }) async {
+    if (!_enabled) return true;
+    if (!evenIfOff && configService.config.audioMode != AudioMode.voice) {
+      return true;
     }
     final result = await probe.check();
     if (result.status == VoiceStatus.ready && result.language != null) {
       VoiceSupport.language = result.language!;
     }
-    if (!result.needsWarning || !context.mounted) return;
-    await showVoiceWarning(context, result.status, configService);
+    if (!result.needsWarning) return true;
+    if (context.mounted) {
+      await showVoiceWarning(context, result.status, configService);
+    }
+    return false;
   }
 
   static String title(VoiceStatus status) => switch (status) {
