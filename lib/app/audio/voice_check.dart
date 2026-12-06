@@ -14,11 +14,9 @@ enum VoiceStatus {
   /// An English voice is installed: the radio can speak.
   ready,
 
-  /// English is supported but its voice data is not on the phone yet.
+  /// The speech engine cannot speak English: voice data to download (or,
+  /// rarely, an engine with no English at all).
   missingVoiceData,
-
-  /// The speech engine has no English at all.
-  noEnglish,
 
   /// No text-to-speech engine on the phone.
   noEngine,
@@ -50,24 +48,24 @@ class VoiceSupport {
   static const preferredLanguages = ['en-GB', 'en-US'];
   static String language = preferredLanguages.first;
 
-  /// Decides from what the engine reports: engines installed, and for each
-  /// English variant whether it is supported and whether its data is on the
-  /// phone.
+  /// Decides from what the engine reports: how many engines, and for each
+  /// English variant whether the default engine can speak it.
+  ///
+  /// "Can speak" is Android's own `isLanguageAvailable`, which already
+  /// answers no when the voice data is missing. A stricter test on the voice
+  /// list (exact locale, offline voice) said no on phones where English
+  /// works, with engines that name their voices differently (Samsung).
   static VoiceCheckResult decide({
     required int engineCount,
-    required Map<String, ({bool available, bool installed})> languages,
+    required Map<String, bool> available,
   }) {
     if (engineCount <= 0) return const VoiceCheckResult(VoiceStatus.noEngine);
     for (final language in preferredLanguages) {
-      final info = languages[language];
-      if (info != null && info.available && info.installed) {
+      if (available[language] == true) {
         return VoiceCheckResult(VoiceStatus.ready, language: language);
       }
     }
-    final anyAvailable = languages.values.any((info) => info.available);
-    return VoiceCheckResult(
-      anyAvailable ? VoiceStatus.missingVoiceData : VoiceStatus.noEnglish,
-    );
+    return const VoiceCheckResult(VoiceStatus.missingVoiceData);
   }
 }
 
@@ -81,18 +79,15 @@ class DeviceVoiceProbe implements VoiceProbe {
       final tts = FlutterTts();
       final engines = await tts.getEngines;
       final engineCount = engines is List ? engines.length : 0;
-      final languages = <String, ({bool available, bool installed})>{};
+      final available = <String, bool>{};
       if (engineCount > 0) {
         for (final language in VoiceSupport.preferredLanguages) {
-          final available = await tts.isLanguageAvailable(language) == true;
-          final installed =
-              available && await tts.isLanguageInstalled(language) == true;
-          languages[language] = (available: available, installed: installed);
+          available[language] = await tts.isLanguageAvailable(language) == true;
         }
       }
       return VoiceSupport.decide(
         engineCount: engineCount,
-        languages: languages,
+        available: available,
       );
     } catch (error) {
       debugPrint('Voice check failed: $error');
@@ -158,13 +153,10 @@ class VoiceCheck {
           'Voice radio needs a text-to-speech engine, and this phone has '
               'none. Install "Speech Services by Google" from the Play Store, '
               'or use beeps.',
-        VoiceStatus.missingVoiceData =>
-          'Voice radio speaks English: download the English voice in the '
-              'phone\'s text-to-speech settings, or use beeps.',
         _ =>
-          'Voice radio speaks English, and the speech engine on this phone '
-              'has no English voice. Install "Speech Services by Google" from '
-              'the Play Store, or use beeps.',
+          'Voice radio speaks English, and the phone\'s speech engine has no '
+              'English voice ready. Download it in the text-to-speech '
+              'settings, or use beeps.',
       };
 
   static Future<void> showVoiceWarning(

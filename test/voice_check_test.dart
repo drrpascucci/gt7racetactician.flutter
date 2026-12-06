@@ -18,14 +18,10 @@ class FakeProbe implements VoiceProbe {
 
 void main() {
   group('decide', () {
-    const yes = (available: true, installed: true);
-    const notDownloaded = (available: true, installed: false);
-    const no = (available: false, installed: false);
-
     test('British voice first', () {
       final result = VoiceSupport.decide(
         engineCount: 1,
-        languages: {'en-GB': yes, 'en-US': yes},
+        available: {'en-GB': true, 'en-US': true},
       );
       expect(result.status, VoiceStatus.ready);
       expect(result.language, 'en-GB');
@@ -34,32 +30,25 @@ void main() {
     test('American when that is all there is', () {
       final result = VoiceSupport.decide(
         engineCount: 1,
-        languages: {'en-GB': no, 'en-US': yes},
+        available: {'en-GB': false, 'en-US': true},
       );
       expect(result.language, 'en-US');
       expect(result.needsWarning, isFalse);
     });
 
-    test('English supported but not downloaded', () {
+    test('no English voice: download it', () {
       expect(
         VoiceSupport.decide(
           engineCount: 1,
-          languages: {'en-GB': notDownloaded, 'en-US': no},
+          available: {'en-GB': false, 'en-US': false},
         ).status,
         VoiceStatus.missingVoiceData,
       );
     });
 
-    test('no English, no engine', () {
+    test('no engine', () {
       expect(
-        VoiceSupport.decide(
-          engineCount: 1,
-          languages: {'en-GB': no, 'en-US': no},
-        ).status,
-        VoiceStatus.noEnglish,
-      );
-      expect(
-        VoiceSupport.decide(engineCount: 0, languages: const {}).status,
+        VoiceSupport.decide(engineCount: 0, available: const {}).status,
         VoiceStatus.noEngine,
       );
     });
