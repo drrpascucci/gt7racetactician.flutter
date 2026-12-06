@@ -26,6 +26,7 @@ class RaceSettingsPanelState extends State<RaceSettingsPanel> {
   late double _tyreColdMax;
   late double _tyreOptimalMax;
   late double _tyreHotMax;
+  late AudioMode _audioMode;
 
   @override
   void initState() {
@@ -45,6 +46,7 @@ class RaceSettingsPanelState extends State<RaceSettingsPanel> {
     _tyreColdMax = config.tyreColdMax.toDouble().clamp(40.0, 150.0);
     _tyreOptimalMax = config.tyreOptimalMax.toDouble().clamp(40.0, 150.0);
     _tyreHotMax = config.tyreHotMax.toDouble().clamp(40.0, 150.0);
+    _audioMode = config.audioMode;
   }
 
   @override
@@ -74,6 +76,9 @@ class RaceSettingsPanelState extends State<RaceSettingsPanel> {
       }
       if (config.raceType != oldConfig.raceType) {
         _raceType = config.raceType;
+      }
+      if (config.audioMode != oldConfig.audioMode) {
+        _audioMode = config.audioMode;
       }
       // Only resync sliders when persisted value actually changed (not during drag)
       if (config.tyreColdMax != oldConfig.tyreColdMax) {
@@ -141,6 +146,8 @@ class RaceSettingsPanelState extends State<RaceSettingsPanel> {
                 _reserveSetting(),
               ],
               const SizedBox(height: Gt7Spacing.lg),
+              _audioSetting(),
+              const SizedBox(height: Gt7Spacing.lg),
               Text(
                 'Tyre temperature thresholds',
                 style: Theme.of(context).textTheme.titleSmall,
@@ -206,6 +213,53 @@ class RaceSettingsPanelState extends State<RaceSettingsPanel> {
   Widget _reserveSetting() => _withHelp(
     _reserveSlider(),
     'Fuel reserve: ${_fuelReservePercent.round()}% of a lap at the stop line and on every refuel.',
+  );
+
+  static String audioModeLabel(AudioMode mode) => switch (mode) {
+    AudioMode.silent => 'SILENT',
+    AudioMode.beeps => 'BEEPS',
+    AudioMode.voice => 'VOICE RADIO',
+  };
+
+  /// Sound for the driver: none, beeps, or a team-radio voice at every lap.
+  Widget _audioSetting() => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text('Audio', style: Theme.of(context).textTheme.titleSmall),
+      const SizedBox(height: Gt7Spacing.xs),
+      SegmentedButton<AudioMode>(
+        key: const Key('audio-mode'),
+        showSelectedIcon: false,
+        segments: [
+          for (final mode in AudioMode.values)
+            ButtonSegment(
+              value: mode,
+              label: Text(audioModeLabel(mode)),
+              icon: Icon(switch (mode) {
+                AudioMode.silent => Icons.volume_off,
+                AudioMode.beeps => Icons.volume_up,
+                AudioMode.voice => Icons.record_voice_over,
+              }),
+            ),
+        ],
+        selected: {_audioMode},
+        onSelectionChanged: (selection) =>
+            setState(() => _audioMode = selection.first),
+      ),
+      Text(
+        switch (_audioMode) {
+          AudioMode.silent => 'No sound.',
+          AudioMode.beeps =>
+            'Beeps for shift up, box this lap and refuel done.',
+          AudioMode.voice =>
+            'Radio calls at every lap: laps or minutes remaining, next pit, '
+                'box this lap, go when refuelled. Shift up stays a beep.',
+        },
+        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+          color: context.gt7Theme.description,
+        ),
+      ),
+    ],
   );
 
   Widget _trackField() => TextField(
@@ -410,6 +464,7 @@ class RaceSettingsPanelState extends State<RaceSettingsPanel> {
         tyreColdMax: _tyreColdMax.round(),
         tyreOptimalMax: _tyreOptimalMax.round(),
         tyreHotMax: _tyreHotMax.round(),
+        audioMode: _audioMode,
       ),
     );
 

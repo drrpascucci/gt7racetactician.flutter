@@ -2,6 +2,18 @@ import 'package:gt7_domain/gt7_domain.dart';
 
 enum DashboardViewMode { tablet, smartphone }
 
+/// How the app talks to the driver.
+enum AudioMode {
+  /// No sound.
+  silent,
+
+  /// Beeps: shift up, box this lap, refuel done.
+  beeps,
+
+  /// Team-radio voice at every lap, plus the shift-up beep.
+  voice,
+}
+
 class AppConfig {
   const AppConfig({
     required this.trackName,
@@ -17,6 +29,7 @@ class AppConfig {
     required this.tyreHotMax,
     required this.viewMode,
     this.fuelReservePercent = defaultFuelReservePercent,
+    this.audioMode = AudioMode.voice,
     this.manualPlaystationIp,
   });
 
@@ -38,6 +51,7 @@ class AppConfig {
       tyreHotMax = 90,
       viewMode = DashboardViewMode.tablet,
       fuelReservePercent = defaultFuelReservePercent,
+      audioMode = AudioMode.voice,
       manualPlaystationIp = null;
 
   final String trackName;
@@ -61,6 +75,9 @@ class AppConfig {
   /// lap proposed for a stop (otherwise the stop moves a lap earlier) and on
   /// top of every refuel total.
   final int fuelReservePercent;
+
+  /// Audio cues for the driver: none, beeps or voice.
+  final AudioMode audioMode;
   final String? manualPlaystationIp;
 
   String? get normalizedManualPlaystationIp {
@@ -87,6 +104,7 @@ class AppConfig {
     int? tyreHotMax,
     DashboardViewMode? viewMode,
     int? fuelReservePercent,
+    AudioMode? audioMode,
     String? manualPlaystationIp,
     bool clearManualPlaystationIp = false,
   }) {
@@ -105,6 +123,7 @@ class AppConfig {
       tyreHotMax: tyreHotMax ?? this.tyreHotMax,
       viewMode: viewMode ?? this.viewMode,
       fuelReservePercent: fuelReservePercent ?? this.fuelReservePercent,
+      audioMode: audioMode ?? this.audioMode,
       manualPlaystationIp: clearManualPlaystationIp
           ? null
           : manualPlaystationIp ?? this.manualPlaystationIp,
@@ -126,6 +145,7 @@ class AppConfig {
       'tyreHotMax': tyreHotMax,
       'viewMode': viewMode.name,
       'fuelReservePercent': fuelReservePercent,
+      'audioMode': audioMode.name,
       'manualPlaystationIp': normalizedManualPlaystationIp,
     };
   }
@@ -183,6 +203,10 @@ class AppConfig {
         defaults.fuelReservePercent,
         minimum: minFuelReservePercent,
       ).clamp(minFuelReservePercent, maxFuelReservePercent),
+      audioMode: AudioMode.values.firstWhere(
+        (v) => v.name == json['audioMode'],
+        orElse: () => defaults.audioMode,
+      ),
       manualPlaystationIp: (json['manualPlaystationIp'] as String?)?.trim(),
     );
   }

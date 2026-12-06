@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:gt7_design_system/gt7_design_system.dart';
 import 'package:gt7_domain/gt7_domain.dart';
 
+import '../../../audio/race_audio.dart';
 import '../../ui_constants.dart';
 import '../../app_runtime_controller.dart';
 import '../../app_runtime_models.dart';
@@ -145,6 +146,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     }
     _checkPitStopAlert();
     _checkLapStartMessage();
+    _feedAudioCoach();
     if (oldWidget.config.viewMode != widget.config.viewMode &&
         _bannersAllowed) {
       _showViewModeBanner(widget.config.viewMode);
@@ -192,6 +194,28 @@ class _DashboardScreenState extends State<DashboardScreen> {
         ),
       );
     });
+  }
+
+  /// Shift beep and the call to leave the box once refuelled.
+  void _feedAudioCoach() {
+    final telemetry = widget.telemetry;
+    final packet = telemetry.packet;
+    if (packet == null) return;
+    final config = widget.config;
+    widget.controller.audioCoach.update(
+      rpm: telemetry.engineRpm,
+      shortShiftRpm: config.shiftPercentage < 100
+          ? ShiftPoint.targetRpm(
+              revWarningRpm: packet.minAlertRpm,
+              revLimiterRpm: packet.maxAlertRpm,
+              shiftPercentage: config.shiftPercentage,
+            )
+          : null,
+      inPitLane: widget.race.isInPitLane,
+      fuel: telemetry.fuelLevel,
+      fuelCapacity: telemetry.fuelCapacity,
+      refuelTargetLitres: widget.race.refuelTargetLitres,
+    );
   }
 
   void _checkPitStopAlert() {
@@ -254,6 +278,18 @@ class _DashboardScreenState extends State<DashboardScreen> {
         }
       }
 
+      final race = widget.race;
+      widget.controller.audioCoach.lapStarted(
+        RaceAudioCoach.lapCall(
+          raceType: raceType,
+          remainingLaps: race.remainingLaps,
+          remainingTime: race.remainingTime,
+          currentLap: race.currentLapNumber,
+          nextPitLap: race.nextPitLap,
+          remainingStops: race.remainingStops,
+        ),
+      );
+
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Center(
@@ -286,6 +322,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   void _showPitAlert() {
     _pitAlertShownAt = DateTime.now();
+    widget.controller.audioCoach.boxThisLap();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).removeCurrentSnackBar();

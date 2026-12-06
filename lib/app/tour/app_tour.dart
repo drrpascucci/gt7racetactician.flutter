@@ -156,6 +156,17 @@ class AppTourScreen extends StatefulWidget {
       ],
     ),
     const TourPage(
+      title: 'Audio',
+      icon: Icons.record_voice_over,
+      lines: [
+        'VOICE RADIO: at every lap the laps or minutes remaining and the next '
+            'pit; BOX THIS LAP on the pit lap; GO, GO when the refuel is done.',
+        'BEEPS: the same calls as beeps, no voice.',
+        'In both, a short beep at the short shift. The two buttons next to '
+            'LAPS | DELTA switch voice or beeps; tap again for silence.',
+      ],
+    ),
+    const TourPage(
       title: 'Dry / wet and views',
       icon: Icons.water_drop,
       lines: [

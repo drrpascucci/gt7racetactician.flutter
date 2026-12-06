@@ -292,12 +292,44 @@ report), poteva mostrare il riquadro di fuoco di sistema: un bordino lime
 attorno a tutta l'app, visto sull'emulatore. `MainActivity` lo disattiva
 (`defaultFocusHighlightEnabled = false`).
 
+## Audio
+
+`AppConfig.audioMode` (**Settings → Race → Audio**, default VOICE RADIO):
+SILENT, BEEPS, VOICE RADIO. Sulla dashboard due tasti accanto a LAPS | DELTA
+(`Icons.record_voice_over` e `Icons.volume_up`): accendono voce o beep, un
+secondo tocco su quello attivo spegne l'audio.
+
+`RaceAudioCoach` (`lib/app/audio/race_audio.dart`) tiene la logica, testata
+senza altoparlante (`test/race_audio_test.dart`); `DeviceAudioOutput` suona.
+Voce = TTS di sistema (`flutter_tts`, en-GB) fra due clic radio; beep =
+WAV generati in `assets/audio/` (`audioplayers`). Sotto `flutter test` il
+controller usa `SilentAudioOutput`.
+
+- **Fine giro** (insieme al banner, stesse condizioni): `N laps remaining` o
+  `N minutes remaining`, poi `Next pit at lap N` se c'è una sosta più avanti.
+  Ultimo giro: `Final lap`. Solo voce: i beep non dicono numeri.
+- **BOX THIS LAP**: voce o tre beep, con il banner.
+- **Go, go!**: ai box, quando il carburante, salito durante il rifornimento,
+  arriva a `refuelTargetLitres` (o al pieno se il target lo supera).
+- **Controllo della voce** (`lib/app/audio/voice_check.dart`): con la voce
+  attiva, al primo avvio dopo il tour, a ogni avvio e quando si accende la
+  voce (tasto o APPLY in Settings) si chiede alla sintesi vocale se ha un
+  motore e una voce inglese installata (en-GB, altrimenti en-US). Se manca,
+  un avviso spiega cosa installare: DOWNLOAD VOICE (pagina dati vocali del
+  motore) o INSTALL ("Speech Services by Google" sul Play Store), oppure USE
+  BEEPS. Le pagine si aprono da `MainActivity` (canale `gt7/tts`). Se il
+  controllo stesso fallisce non si avvisa. Provato sull'emulatore
+  disattivando `com.google.android.tts` (`adb shell pm disable-user`).
+- **Short shift**: sempre un beep, anche in modalità voce (dire "shift up"
+  a ogni marcia stanca). Un beep per marcia: si riarma sotto il 95% dello
+  short shift.
+
 ## Tour iniziale
 
-`AppTourScreen` (`lib/app/tour/app_tour.dart`): otto pagine a scorrimento
+`AppTourScreen` (`lib/app/tour/app_tour.dart`): nove pagine a scorrimento
 (benvenuto, connessione, impostazioni di gara, contagiri con una
-`Gt7RpmLedBar` dimostrativa, barra gara, soste, asciutto/bagnato e viste,
-report), con SKIP, NEXT e DONE. Compare al **primo avvio**, dopo lo splash e
+`Gt7RpmLedBar` dimostrativa, barra gara, soste, audio, asciutto/bagnato e
+viste, report), con SKIP, NEXT e DONE. Compare al **primo avvio**, dopo lo splash e
 prima della connessione; si riapre dal tasto **?** nella barra di Settings.
 Il "già visto" è in `SharedPreferences` (`gt7_tour_seen`, `AppTourStore`),
 separato dalla configurazione di gara. Se cambia il funzionamento descritto

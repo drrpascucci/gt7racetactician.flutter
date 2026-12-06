@@ -8,6 +8,7 @@ import 'package:gt7_telemetry/gt7_telemetry.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:ps_discovery/ps_discovery.dart';
 
+import '../audio/race_audio.dart';
 import '../config/app_config.dart';
 import '../config/app_config_service.dart';
 import '../telemetry/race_telemetry_processor.dart';
@@ -102,6 +103,7 @@ class AppRuntimeController extends ChangeNotifier with WidgetsBindingObserver {
     this.heartbeatInterval = const Duration(seconds: 1),
     this.slowRefreshInterval = const Duration(milliseconds: 750),
     this.telemetryRefreshInterval = const Duration(milliseconds: 50),
+    AudioOutput? audioOutput,
   }) : _discoveryGateway = discoveryGateway ?? PackageDiscoveryGateway(),
        _primaryTelemetryGateway = telemetryGateway ?? PackageTelemetryGateway(),
        telemetryState = ValueNotifier<TelemetryViewState>(
@@ -118,7 +120,21 @@ class AppRuntimeController extends ChangeNotifier with WidgetsBindingObserver {
       pitLaneTimeMs: configService.config.pitLaneTime.inMilliseconds.toDouble(),
     );
     _processor = RaceTelemetryProcessor(race: _race);
+    audioCoach = RaceAudioCoach(
+      output: audioOutput ?? _defaultAudioOutput(),
+      mode: () => configService.config.audioMode,
+    );
   }
+
+  /// The phone's speaker; under `flutter test` there is none, and the
+  /// audio plugins would only get in the way.
+  static AudioOutput _defaultAudioOutput() =>
+      Platform.environment.containsKey('FLUTTER_TEST')
+          ? SilentAudioOutput()
+          : DeviceAudioOutput();
+
+  /// Beeps and team-radio calls for the driver.
+  late final RaceAudioCoach audioCoach;
 
   final AppConfigService configService;
   final DiscoveryGateway _discoveryGateway;
@@ -1124,6 +1140,7 @@ class AppRuntimeController extends ChangeNotifier with WidgetsBindingObserver {
     telemetryState.dispose();
     raceState.dispose();
     finishedReport.dispose();
+    audioCoach.output.dispose();
     _race.dispose();
     super.dispose();
   }

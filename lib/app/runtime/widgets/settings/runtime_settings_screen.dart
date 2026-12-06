@@ -3,6 +3,7 @@ import 'package:gt7_design_system/gt7_design_system.dart';
 
 import '../../app_runtime_controller.dart';
 import '../common/app_button.dart';
+import '../../../audio/voice_check.dart';
 import '../../../tour/app_tour.dart';
 import '../report/race_report_view.dart';
 import 'connection_panel.dart';
@@ -156,6 +157,12 @@ class _RuntimeSettingsScreenState extends State<RuntimeSettingsScreen> {
                               label: 'APPLY',
                               onPressed: () async {
                                 await _raceSettingsKey.currentState?.save();
+                                if (context.mounted) {
+                                  await VoiceCheck.ensureVoiceReady(
+                                    context,
+                                    widget.controller.configService,
+                                  );
+                                }
                                 if (mounted) {
                                   Navigator.of(context).pop();
                                 }

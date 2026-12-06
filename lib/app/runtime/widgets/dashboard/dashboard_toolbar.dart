@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:gt7_design_system/gt7_design_system.dart';
 
+import '../../../audio/voice_check.dart';
 import '../../../config/app_config.dart';
 import '../../app_runtime_controller.dart';
 import '../../app_runtime_models.dart';
@@ -79,6 +80,19 @@ class DashboardToolbar extends StatelessWidget {
   final RuntimeConnectionState connection;
   final AppConfig config;
 
+  Future<void> _toggleAudio(BuildContext context, AudioMode mode) async {
+    final current = controller.configService.config;
+    await controller.updateConfig(
+      current.copyWith(
+        audioMode: current.audioMode == mode ? AudioMode.silent : mode,
+      ),
+    );
+    // Voice just switched on: make sure the phone can speak.
+    if (context.mounted) {
+      await VoiceCheck.ensureVoiceReady(context, controller.configService);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final phase = connection.phase;
@@ -125,12 +139,37 @@ class DashboardToolbar extends StatelessWidget {
             child: Center(
               child: FittedBox(
                 fit: BoxFit.scaleDown,
-                child: ViewModeSelector(
-                  mode: config.viewMode,
-                  onChanged: (next) {
-                    final current = controller.configService.config;
-                    controller.updateConfig(current.copyWith(viewMode: next));
-                  },
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    // Audio: team-radio voice or beeps; tapping the one that
+                    // is on turns the sound off.
+                    AudioModeButton(
+                      key: const Key('audio-voice'),
+                      icon: Icons.record_voice_over,
+                      tooltip: 'Voice radio',
+                      active: config.audioMode == AudioMode.voice,
+                      onPressed: () => _toggleAudio(context, AudioMode.voice),
+                    ),
+                    const SizedBox(width: 6),
+                    AudioModeButton(
+                      key: const Key('audio-beeps'),
+                      icon: Icons.volume_up,
+                      tooltip: 'Beeps',
+                      active: config.audioMode == AudioMode.beeps,
+                      onPressed: () => _toggleAudio(context, AudioMode.beeps),
+                    ),
+                    const SizedBox(width: 16),
+                    ViewModeSelector(
+                      mode: config.viewMode,
+                      onChanged: (next) {
+                        final current = controller.configService.config;
+                        controller.updateConfig(
+                          current.copyWith(viewMode: next),
+                        );
+                      },
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -157,6 +196,50 @@ class DashboardToolbar extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Square toolbar button for an audio mode, lit while that mode is on.
+class AudioModeButton extends StatelessWidget {
+  const AudioModeButton({
+    super.key,
+    required this.icon,
+    required this.tooltip,
+    required this.active,
+    required this.onPressed,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final bool active;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: SizedBox(
+        width: 44,
+        height: 40,
+        child: Material(
+          color: active ? ViewModeSelector.activeColor : const Color(0xFF333333),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(4),
+            side: BorderSide(
+              color: active ? Colors.white : const Color(0xFF555555),
+            ),
+          ),
+          child: InkWell(
+            onTap: onPressed,
+            child: Icon(
+              icon,
+              size: 24,
+              color: active ? Colors.white : const Color(0xFF888888),
+            ),
+          ),
+        ),
       ),
     );
   }
