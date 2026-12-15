@@ -398,6 +398,7 @@ class AppRuntimeController extends ChangeNotifier with WidgetsBindingObserver {
     _race.raceTimeMs = config.targetRaceTime.inMilliseconds.toDouble();
     _race.pitLaneTimeMs = config.pitLaneTime.inMilliseconds.toDouble();
     _race.fuelReserveLaps = config.fuelReservePercent / 100;
+    _race.mandatoryStops = config.mandatoryStops;
     _race.trackName = config.trackName;
     // tankCapacity and currentFuelLevel are owned by RaceTelemetryProcessor and
     // Race.recordFuel, so the consumption window sees every reading once.
@@ -1043,6 +1044,7 @@ class AppRuntimeController extends ChangeNotifier with WidgetsBindingObserver {
     _race.raceTimeMs = config.targetRaceTime.inMilliseconds.toDouble();
     _race.pitLaneTimeMs = config.pitLaneTime.inMilliseconds.toDouble();
     _race.fuelReserveLaps = config.fuelReservePercent / 100;
+    _race.mandatoryStops = config.mandatoryStops;
     _race.trackName = config.trackName;
   }
 

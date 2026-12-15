@@ -173,6 +173,9 @@ class StintPlanner {
   /// it keeps the estimate from flipping between two laps all race long.
   final double flagMarginLaps;
 
+  /// [mandatoryStops] are the stops the rules still require (in the lane the
+  /// one under way counts); [lastStopMeters] is where the last stop was made,
+  /// from the lap 1 line, so mandatory stops split the race from there.
   StintPlan plan({
     required RaceType raceType,
     required int raceLaps,
@@ -193,6 +196,8 @@ class StintPlanner {
     bool minFinalLapHolds = true,
     int? latestFirstStopLap,
     bool boxNow = false,
+    int mandatoryStops = 0,
+    double lastStopMeters = 0,
   }) {
     if (trackLength <= 0) {
       return const StintPlan.empty();
@@ -263,7 +268,7 @@ class StintPlanner {
                 boxNow: boxNow,
               ).length;
         remainingMeters = meters;
-        if (needed <= stops) {
+        if (max(needed, mandatoryStops) <= stops) {
           break;
         }
       }
@@ -317,6 +322,48 @@ class StintPlanner {
       tankCapacity: tankCapacity,
       trackLength: trackLength,
     );
+
+    if (mandatoryStops > 0) {
+      // Stops the rules require beyond those the fuel forces: with no tyre
+      // data, the race is split into equal parts.
+      final fuelStops = _planPitStops(
+        traveledMeters: traveledMeters,
+        finishMeters: finishMeters,
+        trackLength: trackLength,
+        currentFuel: currentFuel,
+        fuelPerMeter: fuelPerMeter,
+        tankCapacity: tankCapacity,
+        firstStopLap: _stopLap(
+          position: traveledMeters,
+          rangeMeters: rangeMeters,
+          currentLap: completedLaps + 1,
+          trackLength: trackLength,
+          latestLap: latestFirstStopLap,
+        ),
+        boxNow: boxNow,
+      );
+      if (fuelStops.length < mandatoryStops) {
+        final mandatory = _mandatoryPlan(
+          stopsLeft: mandatoryStops,
+          traveledMeters: traveledMeters,
+          finishMeters: finishMeters,
+          stintStartMeters: lastStopMeters,
+          remainingMeters: remainingMeters,
+          rangeMeters: rangeMeters,
+          completedLaps: completedLaps,
+          currentStintStartLap: currentStintStartLap,
+          trackLength: trackLength,
+          fuelPerMeter: fuelPerMeter,
+          tankCapacity: tankCapacity,
+          avgLapTimeMs: avgLapTimeMs,
+          latestFirstStopLap: latestFirstStopLap,
+          boxNow: boxNow,
+        );
+        if (mandatory != null) {
+          return mandatory;
+        }
+      }
+    }
 
     if (rangeMeters >= remainingMeters) {
       final finalLap = _lapAt(finishMeters, trackLength);
@@ -431,6 +478,156 @@ class StintPlanner {
       traveledMeters: traveledMeters,
       finishMeters: finishMeters,
       refuelTargetLitres: refuelTargetLitres,
+    );
+  }
+
+  /// Plan for a race with more mandatory stops than the fuel needs.
+  ///
+  /// The distance from the start of the current stint to the flag is split
+  /// into equal parts, one per stint, each stop on the nearest lap line. The
+  /// first stop never comes later than the fuel allows. Measuring from the
+  /// stint start, not from the car, keeps the stop lap still as the car runs.
+  /// Null when no lap is left to place a stop on.
+  StintPlan? _mandatoryPlan({
+    required int stopsLeft,
+    required double traveledMeters,
+    required double finishMeters,
+    required double stintStartMeters,
+    required double remainingMeters,
+    required double rangeMeters,
+    required int completedLaps,
+    required int currentStintStartLap,
+    required double trackLength,
+    required double fuelPerMeter,
+    required double tankCapacity,
+    required double avgLapTimeMs,
+    int? latestFirstStopLap,
+    bool boxNow = false,
+  }) {
+    final finalLap = (finishMeters / trackLength).round();
+    final currentLap = completedLaps + 1;
+    final stopMeters = <double>[];
+    final stopLaps = <int>[];
+    var anchor = min(stintStartMeters, traveledMeters);
+    var left = stopsLeft;
+    var minLap = currentLap;
+    if (boxNow) {
+      // The stop under way is one of them.
+      stopMeters.add(traveledMeters);
+      stopLaps.add((traveledMeters / trackLength).floor());
+      anchor = traveledMeters;
+      minLap = stopLaps.last + 1;
+      left--;
+    }
+    while (left > 0) {
+      // At least one lap after every stop.
+      final maxLap = finalLap - left;
+      if (maxLap < minLap) {
+        break;
+      }
+      final target = anchor + (finishMeters - anchor) / (left + 1);
+      var lap = (target / trackLength).round().clamp(minLap, maxLap);
+      if (stopLaps.isEmpty) {
+        lap = min(
+          lap,
+          _stopLap(
+            position: traveledMeters,
+            rangeMeters: rangeMeters,
+            currentLap: currentLap,
+            trackLength: trackLength,
+            latestLap: latestFirstStopLap,
+          ),
+        );
+      }
+      stopLaps.add(lap);
+      stopMeters.add(lap * trackLength);
+      anchor = lap * trackLength;
+      minLap = lap + 1;
+      left--;
+    }
+    if (stopLaps.isEmpty) {
+      return null;
+    }
+
+    final reserveMeters = refuelReserveLaps * trackLength;
+    double litresFor(double meters) =>
+        min(tankCapacity, (meters + reserveMeters) * fuelPerMeter);
+
+    final pitStops = <PlannedPitStop>[];
+    final stints = <RaceStint>[];
+    var stintStartLap = currentStintStartLap;
+    var stintStart = traveledMeters - (traveledMeters % trackLength);
+    for (var i = 0; i <= stopLaps.length; i++) {
+      final isFinal = i == stopLaps.length;
+      final end = isFinal ? finishMeters : stopMeters[i];
+      final endLap = isFinal ? finalLap : stopLaps[i];
+      stints.add(
+        _buildStint(
+          stintNumber: i + 1,
+          startLap: stintStartLap,
+          endLap: max(endLap, stintStartLap),
+          distanceMeters: max(0, end - stintStart),
+          fuelPerMeter: fuelPerMeter,
+          tankCapacity: tankCapacity,
+          avgLapTimeMs: avgLapTimeMs,
+          isFinalStint: isFinal,
+        ),
+      );
+      if (isFinal) {
+        break;
+      }
+      final next = i + 1 < stopMeters.length ? stopMeters[i + 1] : finishMeters;
+      pitStops.add(
+        PlannedPitStop(
+          stopNumber: i + 1,
+          lap: stopLaps[i],
+          raceMeters: stopMeters[i],
+          fuelAfterRefuelLitres: litresFor(next - stopMeters[i]),
+        ),
+      );
+      stintStartLap = endLap + 1;
+      stintStart = end;
+    }
+
+    // A stop made right here: the next mandatory one, or the flag, after it.
+    final double refuelTarget;
+    if (boxNow) {
+      refuelTarget = pitStops.first.fuelAfterRefuelLitres;
+    } else {
+      final after = stopsLeft - 1;
+      final next = after > 0
+          ? traveledMeters + (finishMeters - traveledMeters) / (after + 1)
+          : finishMeters;
+      refuelTarget = litresFor(next - traveledMeters);
+    }
+
+    final firstStint = pitStops.length > 1
+        ? pitStops[1].raceMeters - pitStops.first.raceMeters
+        : finishMeters - pitStops.first.raceMeters;
+    final metersPerTank = tankCapacity / fuelPerMeter;
+    final earliestMeters = finishMeters - pitStops.length * metersPerTank;
+    final nextPitLap = pitStops.first.lap;
+    return StintPlan(
+      stints: List<RaceStint>.unmodifiable(stints),
+      nextPitLap: nextPitLap,
+      earliestPitLap: earliestMeters <= 0
+          ? -1
+          : max(
+              completedLaps,
+              min(nextPitLap, (earliestMeters / trackLength).ceil()),
+            ),
+      remainingStops: pitStops.length,
+      remainingMeters: remainingMeters,
+      rangeMeters: rangeMeters,
+      suggestedRefuelLitres: min(
+        tankCapacity,
+        firstStint * fuelPerMeter * (1 + safetyMarginRatio),
+      ),
+      finishesWithoutStopping: false,
+      pitStops: List<PlannedPitStop>.unmodifiable(pitStops),
+      traveledMeters: traveledMeters,
+      finishMeters: finishMeters,
+      refuelTargetLitres: refuelTarget,
     );
   }
 

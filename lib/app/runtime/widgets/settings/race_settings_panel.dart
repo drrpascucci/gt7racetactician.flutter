@@ -28,6 +28,7 @@ class RaceSettingsPanelState extends State<RaceSettingsPanel> {
   late final TextEditingController _lapsController;
   late final TextEditingController _minutesController;
   late final TextEditingController _pitLaneController;
+  late final TextEditingController _mandatoryStopsController;
   late double _shiftPercentage;
   late double _fuelReservePercent;
   late RaceType _raceType;
@@ -47,6 +48,9 @@ class RaceSettingsPanelState extends State<RaceSettingsPanel> {
     );
     _pitLaneController = TextEditingController(
       text: '${config.pitLaneTime.inSeconds}',
+    );
+    _mandatoryStopsController = TextEditingController(
+      text: '${config.mandatoryStops}',
     );
     _shiftPercentage = config.shiftPercentage.toDouble().clamp(80.0, 100.0);
     _fuelReservePercent = _clampReserve(config.fuelReservePercent);
@@ -74,6 +78,9 @@ class RaceSettingsPanelState extends State<RaceSettingsPanel> {
       }
       if (config.pitLaneTime.inSeconds != oldConfig.pitLaneTime.inSeconds) {
         _pitLaneController.text = '${config.pitLaneTime.inSeconds}';
+      }
+      if (config.mandatoryStops != oldConfig.mandatoryStops) {
+        _mandatoryStopsController.text = '${config.mandatoryStops}';
       }
       // Only resync slider when persisted value actually changed (not during drag)
       if (config.shiftPercentage != oldConfig.shiftPercentage) {
@@ -107,6 +114,7 @@ class RaceSettingsPanelState extends State<RaceSettingsPanel> {
     _lapsController.dispose();
     _minutesController.dispose();
     _pitLaneController.dispose();
+    _mandatoryStopsController.dispose();
     super.dispose();
   }
 
@@ -134,6 +142,7 @@ class RaceSettingsPanelState extends State<RaceSettingsPanel> {
                   (flex: 1, child: _lapsField()),
                   (flex: 1, child: _minutesField()),
                   (flex: 1, child: _pitLaneField()),
+                  (flex: 1, child: _mandatoryStopsField()),
                 ]),
                 const SizedBox(height: Gt7Spacing.sm),
                 _row(crossAxisAlignment: CrossAxisAlignment.start, [
@@ -146,12 +155,15 @@ class RaceSettingsPanelState extends State<RaceSettingsPanel> {
                   (flex: 1, child: _minutesField()),
                 ]),
                 const SizedBox(height: Gt7Spacing.md),
-                _row(crossAxisAlignment: CrossAxisAlignment.start, [
+                _row([
                   (flex: 1, child: _pitLaneField()),
-                  (flex: 1, child: _shiftSetting()),
+                  (flex: 1, child: _mandatoryStopsField()),
                 ]),
-                const SizedBox(height: Gt7Spacing.sm),
-                _reserveSetting(),
+                const SizedBox(height: Gt7Spacing.md),
+                _row(crossAxisAlignment: CrossAxisAlignment.start, [
+                  (flex: 1, child: _shiftSetting()),
+                  (flex: 1, child: _reserveSetting()),
+                ]),
               ],
               const SizedBox(height: Gt7Spacing.lg),
               _audioSetting(),
@@ -347,6 +359,14 @@ class RaceSettingsPanelState extends State<RaceSettingsPanel> {
     decoration: const InputDecoration(labelText: 'Pit lane seconds'),
   );
 
+  /// Stops the race rules require; 0 when free.
+  Widget _mandatoryStopsField() => TextField(
+    key: const Key('mandatory-stops'),
+    controller: _mandatoryStopsController,
+    keyboardType: TextInputType.number,
+    decoration: const InputDecoration(labelText: 'Mandatory stops'),
+  );
+
   /// A slider with its value written beside it.
   Widget _labeledSlider({
     required String label,
@@ -497,6 +517,11 @@ class RaceSettingsPanelState extends State<RaceSettingsPanel> {
         tyreOptimalMax: _tyreOptimalMax.round(),
         tyreHotMax: _tyreHotMax.round(),
         audioMode: _audioMode,
+        mandatoryStops: _readInt(
+          _mandatoryStopsController.text,
+          original.mandatoryStops,
+          minimum: 0,
+        ).clamp(0, AppConfig.maxMandatoryStops),
       ),
     );
 

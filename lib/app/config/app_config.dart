@@ -30,6 +30,7 @@ class AppConfig {
     required this.viewMode,
     this.fuelReservePercent = defaultFuelReservePercent,
     this.audioMode = AudioMode.voice,
+    this.mandatoryStops = 0,
     this.manualPlaystationIp,
   });
 
@@ -52,6 +53,7 @@ class AppConfig {
       viewMode = DashboardViewMode.tablet,
       fuelReservePercent = defaultFuelReservePercent,
       audioMode = AudioMode.voice,
+      mandatoryStops = 0,
       manualPlaystationIp = null;
 
   final String trackName;
@@ -78,6 +80,10 @@ class AppConfig {
 
   /// Audio cues for the driver: none, beeps or voice.
   final AudioMode audioMode;
+
+  /// Pit stops the race rules require (0 = none).
+  final int mandatoryStops;
+  static const int maxMandatoryStops = 10;
   final String? manualPlaystationIp;
 
   String? get normalizedManualPlaystationIp {
@@ -105,6 +111,7 @@ class AppConfig {
     DashboardViewMode? viewMode,
     int? fuelReservePercent,
     AudioMode? audioMode,
+    int? mandatoryStops,
     String? manualPlaystationIp,
     bool clearManualPlaystationIp = false,
   }) {
@@ -124,6 +131,7 @@ class AppConfig {
       viewMode: viewMode ?? this.viewMode,
       fuelReservePercent: fuelReservePercent ?? this.fuelReservePercent,
       audioMode: audioMode ?? this.audioMode,
+      mandatoryStops: mandatoryStops ?? this.mandatoryStops,
       manualPlaystationIp: clearManualPlaystationIp
           ? null
           : manualPlaystationIp ?? this.manualPlaystationIp,
@@ -146,6 +154,7 @@ class AppConfig {
       'viewMode': viewMode.name,
       'fuelReservePercent': fuelReservePercent,
       'audioMode': audioMode.name,
+      'mandatoryStops': mandatoryStops,
       'manualPlaystationIp': normalizedManualPlaystationIp,
     };
   }
@@ -207,6 +216,11 @@ class AppConfig {
         (v) => v.name == json['audioMode'],
         orElse: () => defaults.audioMode,
       ),
+      mandatoryStops: _readInt(
+        json['mandatoryStops'],
+        defaults.mandatoryStops,
+        minimum: 0,
+      ).clamp(0, maxMandatoryStops),
       manualPlaystationIp: (json['manualPlaystationIp'] as String?)?.trim(),
     );
   }

@@ -124,6 +124,17 @@ Reserve** (`AppConfig.fuelReservePercent`, 10–100% di un giro). Vale sia al
 traguardo del giro di sosta sia sui litri a fine rifornimento. A Le Mans una
 riserva di un quarto di giro avrebbe permesso una sola sosta invece di due.
 
+**Soste obbligatorie** (**Settings → Race → Mandatory stops**,
+`AppConfig.mandatoryStops`, 0–10): se il carburante ne richiede meno, il piano
+(`StintPlanner._mandatoryPlan`) divide in parti uguali la distanza dall'ultima
+sosta al traguardo, una sosta per linea del giro più vicina, mai dopo quanto
+consente il carburante né sull'ultimo giro; senza dati sulla mescola non c'è
+altro criterio. Ogni sosta carica il carburante fino alla successiva più la
+riserva. `Race.pitStopsMade` conta gli ingressi in corsia box dopo il via
+(un rientro entro mezzo giro dall'uscita è la stessa sosta); in corsia quella
+in corso è ancora da pianificare. Nelle gare a tempo le soste obbligatorie
+tolgono il loro tempo.
+
 STOPS REMAINING è il numero di soste del piano (`StintPlan.pitStops`), cioè
 le stesse disegnate sulla barra.
 

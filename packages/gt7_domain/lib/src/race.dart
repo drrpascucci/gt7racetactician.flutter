@@ -64,6 +64,30 @@ class Race {
 
   final int _consumptionWindowLaps;
 
+  int _mandatoryStops = 0;
+
+  /// Pit stops the race rules require (0 = none). When the fuel needs fewer,
+  /// the plan adds stops splitting the race into equal parts.
+  int get mandatoryStops => _mandatoryStops;
+  set mandatoryStops(int value) {
+    final stops = max(0, value);
+    if (stops == _mandatoryStops) return;
+    _mandatoryStops = stops;
+    _invalidatePlan();
+  }
+
+  /// Visits to the pit lane since the start, the one under way included.
+  int pitStopsMade = 0;
+
+  /// Race metres (from the lap 1 line) where the last stop began, and the
+  /// odometer when the car last left the lane.
+  double _lastStopRaceMeters = 0;
+  double? _lastPitExitOdometer;
+
+  /// Mandatory stops still to make; in the lane the stop under way counts.
+  int get mandatoryStopsLeft =>
+      max(0, _mandatoryStops - (isInPitLane ? pitStopsMade - 1 : pitStopsMade));
+
   /// Laps averaged for lap-time estimates.
   final int lapTimeWindowLaps;
 
@@ -388,6 +412,8 @@ class Race {
       minFinalLap: minFinalLap,
       minFinalLapHolds: minFinalLapHolds,
       boxNow: isInPitLane,
+      mandatoryStops: mandatoryStopsLeft,
+      lastStopMeters: _lastStopRaceMeters,
     );
   }
 
@@ -740,6 +766,9 @@ class Race {
     lastRefuelLap = 0;
     pitLaps.clear();
     pitEntryLapMeters.clear();
+    pitStopsMade = 0;
+    _lastStopRaceMeters = 0;
+    _lastPitExitOdometer = null;
     // The driver's wet/dry call describes the track, not the session: it
     // carries over a restart, but the laps it marked belong to the old race.
     wetLaps.clear();
@@ -772,11 +801,25 @@ class Race {
       _latchKey = null;
     }
     if (isInPit && !isInPitLane) {
+      // Detection can drop out and come back within the same stop.
+      final exit = _lastPitExitOdometer;
+      final sameStop =
+          exit != null &&
+          odometer.totalMeters - exit < max(500.0, trackLength / 2);
+      if (!sameStop && lapNumber > 0) {
+        pitStopsMade++;
+        _lastStopRaceMeters = trackLength > 0
+            ? lapsBehindCar * trackLength + odometer.lapMeters
+            : 0;
+      }
       _pitEntryClockMs = raceClockMs;
       _pitEntryMeters = odometer.totalMeters;
       if (lapNumber > 0) {
         pitEntryLapMeters.putIfAbsent(lapNumber, () => odometer.lapMeters);
       }
+    }
+    if (!isInPit && isInPitLane) {
+      _lastPitExitOdometer = odometer.totalMeters;
     }
     isInPitLane = isInPit;
     if (isInPit) {
