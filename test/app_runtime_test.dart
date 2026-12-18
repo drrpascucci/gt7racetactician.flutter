@@ -47,6 +47,86 @@ void main() {
     });
   });
 
+  group('race set up from the telemetry', () {
+    Future<(AppRuntimeController, FakeTelemetryGateway)> connect(
+      AppConfigService service,
+    ) async {
+      final telemetry = FakeTelemetryGateway();
+      final controller = AppRuntimeController(
+        configService: service,
+        discoveryGateway: FakeDiscoveryGateway(),
+        telemetryGateway: telemetry,
+        slowRefreshInterval: const Duration(milliseconds: 5),
+        telemetryRefreshInterval: Duration.zero,
+      );
+      addTearDown(controller.dispose);
+      await controller.initialize();
+      await controller.selectManualPlaystation('192.168.0.42');
+      await controller.startTelemetry();
+      return (controller, telemetry);
+    }
+
+    Future<void> settle() =>
+        Future<void>.delayed(const Duration(milliseconds: 10));
+
+    test('a lap race needs no question: type and laps come from GT7', () async {
+      final service = AppConfigService(
+        initialConfig: const AppConfig.defaults().copyWith(
+          raceType: RaceType.timeRace,
+        ),
+      );
+      final (controller, telemetry) = await connect(service);
+      telemetry.emit(_packet(packetId: 1, currentLap: 0, totalLaps: 20));
+      await settle();
+      expect(service.config.raceType, RaceType.lapRace);
+      expect(controller.raceState.value.raceLaps, 20);
+      expect(controller.raceMinutesNeeded.value, isFalse);
+    });
+
+    test('a timed race asks the minutes once', () async {
+      final service = AppConfigService(
+        initialConfig: const AppConfig.defaults(),
+      );
+      final (controller, telemetry) = await connect(service);
+      telemetry.emit(_packet(packetId: 1, currentLap: 0, totalLaps: 0));
+      await settle();
+      expect(service.config.raceType, RaceType.timeRace);
+      expect(controller.raceMinutesNeeded.value, isTrue);
+      await controller.setRaceMinutes(30);
+      expect(controller.raceMinutesNeeded.value, isFalse);
+      expect(service.config.targetRaceTime, const Duration(minutes: 30));
+      telemetry.emit(_packet(packetId: 2, currentLap: 1, totalLaps: 0));
+      await settle();
+      expect(controller.raceMinutesNeeded.value, isFalse);
+    });
+
+    test('each car keeps its own short shift', () async {
+      final service = AppConfigService(
+        initialConfig: const AppConfig.defaults().copyWith(shiftPercentage: 90),
+      );
+      final (controller, telemetry) = await connect(service);
+      telemetry.emit(_packet(packetId: 1, currentLap: 1, carCode: 100));
+      await settle();
+      // Set in Settings while driving car 100.
+      await controller.updateConfig(
+        service.config.copyWith(shiftPercentage: 84),
+      );
+      telemetry.emit(_packet(packetId: 2, currentLap: 1, carCode: 200));
+      await settle();
+      // A car never driven keeps the last value.
+      expect(service.config.shiftPercentage, 84);
+      await controller.updateConfig(
+        service.config.copyWith(shiftPercentage: 96),
+      );
+      telemetry.emit(_packet(packetId: 3, currentLap: 1, carCode: 100));
+      await settle();
+      expect(service.config.shiftPercentage, 84);
+      telemetry.emit(_packet(packetId: 4, currentLap: 1, carCode: 200));
+      await settle();
+      expect(service.config.shiftPercentage, 96);
+    });
+  });
+
   group('AppRuntimeController', () {
     test('binds to a manual IP and builds lap-aware race state', () async {
       final configService = AppConfigService(
@@ -367,6 +447,7 @@ Gt7TelemetryPacket _packet({
   int lastLapTimeMs = 0,
   double fuelLevel = 100,
   Gt7WheelValues? tireTemperatures,
+  int carCode = 123456,
 }) {
   const zeroVector = Gt7Vector3(x: 0, y: 0, z: 0);
   const zeroWheels = Gt7WheelValues(
@@ -420,6 +501,6 @@ Gt7TelemetryPacket _packet({
     transmissionRpm: 3500,
     transmissionTopSpeed: 310,
     gearRatios: const [3.1, 2.2, 1.7, 1.35, 1.1, 0.95],
-    carCode: 123456,
+    carCode: carCode,
   );
 }

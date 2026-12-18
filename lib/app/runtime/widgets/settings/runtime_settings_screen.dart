@@ -106,6 +106,11 @@ class _RuntimeSettingsScreenState extends State<RuntimeSettingsScreen> {
                                   initialConfig: config,
                                   onSave: widget.controller.updateConfig,
                                   onTestAudio: _testAudio,
+                                  tracks: widget
+                                      .controller
+                                      .trackRepository
+                                      .catalog
+                                      .value,
                                 ),
                               ],
                             ),

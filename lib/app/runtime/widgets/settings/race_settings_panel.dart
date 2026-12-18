@@ -3,6 +3,7 @@ import 'package:gt7_design_system/gt7_design_system.dart';
 import 'package:gt7_domain/gt7_domain.dart';
 
 import '../../../config/app_config.dart';
+import '../../../tracks/track_catalog.dart';
 import '../runtime_ui_utils.dart';
 
 class RaceSettingsPanel extends StatefulWidget {
@@ -11,7 +12,11 @@ class RaceSettingsPanel extends StatefulWidget {
     required this.initialConfig,
     required this.onSave,
     this.onTestAudio,
+    this.tracks,
   });
+
+  /// Track list for the track picker.
+  final TrackCatalog? tracks;
 
   final AppConfig initialConfig;
   final Future<void> Function(AppConfig config) onSave;
@@ -24,7 +29,7 @@ class RaceSettingsPanel extends StatefulWidget {
 }
 
 class RaceSettingsPanelState extends State<RaceSettingsPanel> {
-  late final TextEditingController _trackController;
+  int? _trackId;
   late final TextEditingController _lapsController;
   late final TextEditingController _minutesController;
   late final TextEditingController _pitLaneController;
@@ -41,7 +46,7 @@ class RaceSettingsPanelState extends State<RaceSettingsPanel> {
   void initState() {
     super.initState();
     final config = widget.initialConfig;
-    _trackController = TextEditingController(text: config.trackName);
+    _trackId = config.trackId;
     _lapsController = TextEditingController(text: '${config.targetLaps}');
     _minutesController = TextEditingController(
       text: _formatDuration(config.targetRaceTime),
@@ -67,8 +72,8 @@ class RaceSettingsPanelState extends State<RaceSettingsPanel> {
     final config = widget.initialConfig;
     final oldConfig = oldWidget.initialConfig;
     setState(() {
-      if (config.trackName != oldConfig.trackName) {
-        _trackController.text = config.trackName;
+      if (config.trackId != oldConfig.trackId) {
+        _trackId = config.trackId;
       }
       if (config.targetLaps != oldConfig.targetLaps) {
         _lapsController.text = '${config.targetLaps}';
@@ -110,7 +115,6 @@ class RaceSettingsPanelState extends State<RaceSettingsPanel> {
 
   @override
   void dispose() {
-    _trackController.dispose();
     _lapsController.dispose();
     _minutesController.dispose();
     _pitLaneController.dispose();
@@ -218,9 +222,9 @@ class RaceSettingsPanelState extends State<RaceSettingsPanel> {
       setting,
       Text(
         help,
-        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-          color: context.gt7Theme.description,
-        ),
+        style: Theme.of(
+          context,
+        ).textTheme.bodySmall?.copyWith(color: context.gt7Theme.description),
       ),
     ],
   );
@@ -253,8 +257,8 @@ class RaceSettingsPanelState extends State<RaceSettingsPanel> {
           const SizedBox(width: Gt7Spacing.md),
           OutlinedButton.icon(
             key: const Key('audio-test'),
-            onPressed: _audioMode == AudioMode.silent ||
-                    widget.onTestAudio == null
+            onPressed:
+                _audioMode == AudioMode.silent || widget.onTestAudio == null
                 ? null
                 : () => widget.onTestAudio!(_audioMode),
             icon: const Icon(Icons.play_arrow),
@@ -271,46 +275,77 @@ class RaceSettingsPanelState extends State<RaceSettingsPanel> {
             'Radio calls at every lap: laps or minutes remaining, next pit, '
                 'box this lap, go when refuelled. Shift up stays a beep.',
         },
-        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-          color: context.gt7Theme.description,
-        ),
+        style: Theme.of(
+          context,
+        ).textTheme.bodySmall?.copyWith(color: context.gt7Theme.description),
       ),
     ],
   );
 
   Widget _audioModeSelector() => SegmentedButton<AudioMode>(
-        key: const Key('audio-mode'),
-        showSelectedIcon: false,
-        // The unselected options must still read on the black panel.
-        style: ButtonStyle(
-          foregroundColor: WidgetStateProperty.resolveWith(
-            (states) => states.contains(WidgetState.selected)
-                ? Colors.black
-                : Colors.white70,
+    key: const Key('audio-mode'),
+    showSelectedIcon: false,
+    // The unselected options must still read on the black panel.
+    style: ButtonStyle(
+      foregroundColor: WidgetStateProperty.resolveWith(
+        (states) => states.contains(WidgetState.selected)
+            ? Colors.black
+            : Colors.white70,
+      ),
+    ),
+    segments: [
+      for (final mode in AudioMode.values)
+        ButtonSegment(
+          value: mode,
+          label: Text(audioModeLabel(mode)),
+          icon: Icon(switch (mode) {
+            AudioMode.silent => Icons.volume_off,
+            AudioMode.beeps => Icons.volume_up,
+            AudioMode.voice => Icons.record_voice_over,
+          }),
+        ),
+    ],
+    selected: {_audioMode},
+    onSelectionChanged: (selection) =>
+        setState(() => _audioMode = selection.first),
+  );
+
+  /// The track, picked from the list: no typing. Recognised by itself from
+  /// the start line once it has been raced.
+  Widget _trackField() {
+    final track = widget.tracks?.byId(_trackId);
+    return InkWell(
+      key: const Key('track-picker'),
+      onTap: _pickTrack,
+      child: InputDecorator(
+        decoration: const InputDecoration(
+          labelText: 'Track',
+          suffixIcon: Icon(Icons.arrow_drop_down),
+        ),
+        // Same type as the race type dropdown beside it.
+        child: Text(
+          track?.name ?? 'Pick a track',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: Theme.of(context).textTheme.titleMedium?.copyWith(
+            color: track == null ? context.gt7Theme.description : null,
           ),
         ),
-        segments: [
-          for (final mode in AudioMode.values)
-            ButtonSegment(
-              value: mode,
-              label: Text(audioModeLabel(mode)),
-              icon: Icon(switch (mode) {
-                AudioMode.silent => Icons.volume_off,
-                AudioMode.beeps => Icons.volume_up,
-                AudioMode.voice => Icons.record_voice_over,
-              }),
-            ),
-        ],
-        selected: {_audioMode},
-        onSelectionChanged: (selection) =>
-            setState(() => _audioMode = selection.first),
-      );
+      ),
+    );
+  }
 
-  Widget _trackField() => TextField(
-    controller: _trackController,
-    textInputAction: TextInputAction.next,
-    decoration: const InputDecoration(labelText: 'Track name'),
-  );
+  Future<void> _pickTrack() async {
+    final tracks = widget.tracks;
+    if (tracks == null || tracks.isEmpty) return;
+    final picked = await showDialog<TrackInfo>(
+      context: context,
+      builder: (context) => TrackPickerDialog(tracks: tracks),
+    );
+    if (picked != null && mounted) {
+      setState(() => _trackId = picked.id);
+    }
+  }
 
   Widget _raceTypeField() => DropdownButtonFormField<RaceType>(
     initialValue: _raceType,
@@ -320,10 +355,8 @@ class RaceSettingsPanelState extends State<RaceSettingsPanel> {
     items: RaceType.values
         .where((value) => value != RaceType.undefined)
         .map(
-          (value) => DropdownMenuItem(
-            value: value,
-            child: Text(raceTypeLabel(value)),
-          ),
+          (value) =>
+              DropdownMenuItem(value: value, child: Text(raceTypeLabel(value))),
         )
         .toList(growable: false),
     onChanged: (value) {
@@ -487,13 +520,10 @@ class RaceSettingsPanelState extends State<RaceSettingsPanel> {
   );
 
   Future<void> save() async {
-
     final original = widget.initialConfig;
     await widget.onSave(
       original.copyWith(
-        trackName: _trackController.text.trim().isEmpty
-            ? original.trackName
-            : _trackController.text.trim(),
+        trackId: _trackId,
         raceType: _raceType,
         targetLaps: _readInt(
           _lapsController.text,
@@ -524,7 +554,6 @@ class RaceSettingsPanelState extends State<RaceSettingsPanel> {
         ).clamp(0, AppConfig.maxMandatoryStops),
       ),
     );
-
 
     if (!mounted) {
       return;
@@ -566,5 +595,92 @@ class RaceSettingsPanelState extends State<RaceSettingsPanel> {
       }
     }
     return result.inSeconds < 60 ? fallback : result;
+  }
+}
+
+/// Track list with a search box.
+class TrackPickerDialog extends StatefulWidget {
+  const TrackPickerDialog({super.key, required this.tracks});
+
+  final TrackCatalog tracks;
+
+  @override
+  State<TrackPickerDialog> createState() => _TrackPickerDialogState();
+}
+
+class _TrackPickerDialogState extends State<TrackPickerDialog> {
+  String _query = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final words = _query.toLowerCase().split(' ').where((w) => w.isNotEmpty);
+    final shown = widget.tracks.tracks.where((track) {
+      final name = track.name.toLowerCase();
+      return words.every(name.contains);
+    }).toList();
+    return Dialog(
+      backgroundColor: Colors.black,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 520),
+        child: Padding(
+          padding: const EdgeInsets.all(Gt7Spacing.md),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                key: const Key('track-search'),
+                decoration: const InputDecoration(
+                  labelText: 'Search track',
+                  prefixIcon: Icon(Icons.search),
+                ),
+                onChanged: (value) => setState(() => _query = value),
+              ),
+              const SizedBox(height: Gt7Spacing.sm),
+              Flexible(
+                child: ListView.builder(
+                  shrinkWrap: true,
+                  itemCount: shown.length,
+                  itemBuilder: (context, index) {
+                    final track = shown[index];
+                    // Plain rows: the theme's list tiles are large cards,
+                    // and the list has over a hundred tracks.
+                    return InkWell(
+                      onTap: () => Navigator.of(context).pop(track),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: Gt7Spacing.sm,
+                          vertical: 10,
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                track.name,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 16,
+                                ),
+                              ),
+                            ),
+                            if (track.lengthMeters > 0)
+                              Text(
+                                '${(track.lengthMeters / 1000).toStringAsFixed(3)} km',
+                                style: TextStyle(
+                                  color: context.gt7Theme.description,
+                                  fontSize: 14,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }

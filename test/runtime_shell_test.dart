@@ -51,7 +51,7 @@ void main() {
         lessThanOrEqualTo(viewportHeight),
       );
       // Settings live on their own screen, not on the dashboard.
-      expect(find.text('Track name'), findsNothing);
+      expect(find.text('Pick a track'), findsNothing);
       expect(find.text('Apply manual IP'), findsNothing);
 
       final openSettingsButton = tester.widget<ElevatedButton>(

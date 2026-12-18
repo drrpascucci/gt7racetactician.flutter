@@ -288,6 +288,16 @@ class Race {
   /// Derived length of one lap in metres, 0 until a clean lap completes.
   double get trackLength => odometer.trackLength;
 
+  /// Official length of the track (from the track list), used until a clean
+  /// lap has been measured; 0 when the track is not known.
+  double get nominalTrackLength => odometer.nominalTrackLength;
+  set nominalTrackLength(double meters) {
+    final value = meters.isFinite && meters > 0 ? meters : 0.0;
+    if (value == odometer.nominalTrackLength) return;
+    odometer.nominalTrackLength = value;
+    _invalidatePlan();
+  }
+
   /// Litres burned per metre over the moving window.
   double get fuelPerMeter => _fuel.fuelPerMeter;
 

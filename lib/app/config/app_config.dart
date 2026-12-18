@@ -31,6 +31,7 @@ class AppConfig {
     this.fuelReservePercent = defaultFuelReservePercent,
     this.audioMode = AudioMode.voice,
     this.mandatoryStops = 0,
+    this.trackId,
     this.manualPlaystationIp,
   });
 
@@ -54,6 +55,7 @@ class AppConfig {
       fuelReservePercent = defaultFuelReservePercent,
       audioMode = AudioMode.voice,
       mandatoryStops = 0,
+      trackId = null,
       manualPlaystationIp = null;
 
   final String trackName;
@@ -84,6 +86,10 @@ class AppConfig {
   /// Pit stops the race rules require (0 = none).
   final int mandatoryStops;
   static const int maxMandatoryStops = 10;
+
+  /// Track picked in Settings or recognised from the start line: GT7 course
+  /// id from the track list, null when unknown.
+  final int? trackId;
   final String? manualPlaystationIp;
 
   String? get normalizedManualPlaystationIp {
@@ -112,6 +118,8 @@ class AppConfig {
     int? fuelReservePercent,
     AudioMode? audioMode,
     int? mandatoryStops,
+    int? trackId,
+    bool clearTrackId = false,
     String? manualPlaystationIp,
     bool clearManualPlaystationIp = false,
   }) {
@@ -132,6 +140,7 @@ class AppConfig {
       fuelReservePercent: fuelReservePercent ?? this.fuelReservePercent,
       audioMode: audioMode ?? this.audioMode,
       mandatoryStops: mandatoryStops ?? this.mandatoryStops,
+      trackId: clearTrackId ? null : trackId ?? this.trackId,
       manualPlaystationIp: clearManualPlaystationIp
           ? null
           : manualPlaystationIp ?? this.manualPlaystationIp,
@@ -155,6 +164,7 @@ class AppConfig {
       'fuelReservePercent': fuelReservePercent,
       'audioMode': audioMode.name,
       'mandatoryStops': mandatoryStops,
+      'trackId': trackId,
       'manualPlaystationIp': normalizedManualPlaystationIp,
     };
   }
@@ -221,6 +231,11 @@ class AppConfig {
         defaults.mandatoryStops,
         minimum: 0,
       ).clamp(0, maxMandatoryStops),
+      trackId: switch (json['trackId']) {
+        final int id => id,
+        final num id => id.toInt(),
+        _ => null,
+      },
       manualPlaystationIp: (json['manualPlaystationIp'] as String?)?.trim(),
     );
   }

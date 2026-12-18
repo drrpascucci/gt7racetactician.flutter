@@ -15,6 +15,7 @@ import 'fuel_level_box.dart';
 import 'fuel_stop_box.dart';
 import 'lap_section.dart';
 import 'portrait_dashboard.dart';
+import 'race_minutes_dialog.dart';
 import 'race_progress_bar.dart';
 import 'remaining_stops_box.dart';
 import 'smartphone_dashboard.dart';
@@ -84,6 +85,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   void initState() {
     super.initState();
     widget.controller.finishedReport.addListener(_onFinishedReport);
+    widget.controller.raceMinutesNeeded.addListener(_onRaceMinutesNeeded);
     if (!DashboardScreen.wetHintShown) {
       DashboardScreen.wetHintShown = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -95,6 +97,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   @override
   void dispose() {
     widget.controller.finishedReport.removeListener(_onFinishedReport);
+    widget.controller.raceMinutesNeeded.removeListener(_onRaceMinutesNeeded);
     super.dispose();
   }
 
@@ -104,6 +107,33 @@ class _DashboardScreenState extends State<DashboardScreen> {
     if (report == null || !mounted) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) openRaceReportScreen(context, report);
+    });
+  }
+
+  bool _minutesDialogOpen = false;
+
+  /// A timed race on the grid: the one question, how many minutes.
+  void _onRaceMinutesNeeded() {
+    if (!widget.controller.raceMinutesNeeded.value || _minutesDialogOpen) {
+      return;
+    }
+    _minutesDialogOpen = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) {
+        _minutesDialogOpen = false;
+        return;
+      }
+      final controller = widget.controller;
+      final minutes = await RaceMinutesDialog.show(
+        context,
+        lastMinutes: controller.configService.config.targetRaceTime.inMinutes,
+      );
+      _minutesDialogOpen = false;
+      if (minutes != null) {
+        await controller.setRaceMinutes(minutes);
+      } else {
+        controller.dismissRaceMinutes();
+      }
     });
   }
 

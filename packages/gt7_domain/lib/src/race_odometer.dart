@@ -29,10 +29,25 @@ class RaceOdometer {
   /// Metres covered since the last refuel (or session start).
   double get metersSinceRefuel => _totalMeters - _refuelMeters;
 
-  /// Derived length of one lap, or 0 while still unknown.
-  double get trackLength => _trackLength;
+  /// Official length of the track picked or recognised, 0 when unknown.
+  ///
+  /// Stands in for the measured length until a clean lap has been run, so
+  /// lap 1 already has a strategy. Ignored once the lap in progress runs
+  /// past it: the track is not the one selected.
+  double nominalTrackLength = 0;
 
-  bool get hasTrackLength => _trackLength > 0;
+  /// Length measured on a clean lap, or 0 while none has been run.
+  double get measuredTrackLength => _trackLength;
+
+  /// Length of one lap: measured, else the official one, else 0 (unknown).
+  double get trackLength {
+    if (_trackLength > 0) return _trackLength;
+    final nominal = nominalTrackLength;
+    if (nominal > 0 && lapMeters <= nominal * 1.05) return nominal;
+    return 0;
+  }
+
+  bool get hasTrackLength => trackLength > 0;
 
   int get currentLap => _currentLap;
 
@@ -76,7 +91,7 @@ class RaceOdometer {
       // A lap observed only in part always measures short, never long, so a
       // clean lap that comes out materially longer means the reference was
       // taken from a truncated lap and should be replaced.
-      if (!hasTrackLength || lapMeters > _trackLength * 1.05) {
+      if (_trackLength <= 0 || lapMeters > _trackLength * 1.05) {
         _trackLength = lapMeters;
       }
     }
@@ -98,7 +113,7 @@ class RaceOdometer {
     if (!hasTrackLength || !meters.isFinite || meters <= 0) {
       return 0;
     }
-    return ((lapMeters + meters) / _trackLength).floor();
+    return ((lapMeters + meters) / trackLength).floor();
   }
 
   void reset() {

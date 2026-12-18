@@ -14,7 +14,11 @@ import '../config/app_config_service.dart';
 import '../telemetry/race_telemetry_processor.dart';
 import '../telemetry/raw_telemetry_logger.dart';
 import '../telemetry/replay_telemetry_gateway.dart';
+import '../tracks/track_catalog.dart';
+import '../tracks/track_catalog_repository.dart';
+import '../tracks/session_name.dart';
 import 'app_runtime_models.dart';
+import 'race_setup.dart';
 
 abstract interface class DiscoveryGateway {
   Future<PlaystationDiscoveryResult> discover({
@@ -104,7 +108,11 @@ class AppRuntimeController extends ChangeNotifier with WidgetsBindingObserver {
     this.slowRefreshInterval = const Duration(milliseconds: 750),
     this.telemetryRefreshInterval = const Duration(milliseconds: 50),
     AudioOutput? audioOutput,
-  }) : _discoveryGateway = discoveryGateway ?? PackageDiscoveryGateway(),
+    TrackCatalogRepository? trackRepository,
+    ShortShiftStore? shortShiftStore,
+  }) : trackRepository = trackRepository ?? TrackCatalogRepository(),
+       _shortShiftStore = shortShiftStore ?? _defaultShortShiftStore(),
+       _discoveryGateway = discoveryGateway ?? PackageDiscoveryGateway(),
        _primaryTelemetryGateway = telemetryGateway ?? PackageTelemetryGateway(),
        telemetryState = ValueNotifier<TelemetryViewState>(
          TelemetryViewState.empty(),
@@ -124,14 +132,107 @@ class AppRuntimeController extends ChangeNotifier with WidgetsBindingObserver {
       output: audioOutput ?? _defaultAudioOutput(),
       mode: () => configService.config.audioMode,
     );
+    unawaited(_loadTracks());
+    unawaited(_loadShortShifts());
+  }
+
+  static ShortShiftStore _defaultShortShiftStore() =>
+      Platform.environment.containsKey('FLUTTER_TEST')
+      ? MemoryShortShiftStore()
+      : SharedPreferencesShortShiftStore();
+
+  final RaceSetupDetector _raceSetup = RaceSetupDetector();
+  final ShortShiftStore _shortShiftStore;
+  final Map<int, int> _shortShiftByCar = {};
+  int? _carCode;
+
+  /// A timed race was seen on the grid: the dashboard asks for the minutes.
+  final ValueNotifier<bool> raceMinutesNeeded = ValueNotifier(false);
+
+  Future<void> _loadShortShifts() async {
+    _shortShiftByCar.addAll(await _shortShiftStore.read());
+  }
+
+  /// The answer to the minutes question.
+  Future<void> setRaceMinutes(int minutes) async {
+    raceMinutesNeeded.value = false;
+    if (minutes <= 0) return;
+    await configService.save(
+      configService.config.copyWith(
+        raceType: RaceType.timeRace,
+        targetRaceTime: Duration(minutes: minutes),
+      ),
+    );
+  }
+
+  /// Question closed without an answer: the last race length stays.
+  void dismissRaceMinutes() => raceMinutesNeeded.value = false;
+
+  /// Race type, laps and short shift from the telemetry, before anything is
+  /// asked of the driver.
+  void _applyRaceSetup(Gt7TelemetryPacket packet) {
+    final current = configService.config;
+    final update = _raceSetup.onPacket(
+      totalLaps: packet.totalLaps,
+      currentLap: packet.currentLap,
+      carCode: packet.carCode,
+      config: current,
+      replay: _replayMode,
+    );
+    var config = update.config;
+    final car = update.newCar;
+    if (car != null) {
+      _carCode = car;
+      final shift = _shortShiftByCar[car];
+      final base = config ?? current;
+      if (shift != null && shift != base.shiftPercentage) {
+        config = base.copyWith(shiftPercentage: shift);
+      }
+    }
+    if (config != null) unawaited(configService.save(config));
+    if (update.askMinutes) raceMinutesNeeded.value = true;
+  }
+
+  /// The short shift set in Settings belongs to the car being driven.
+  void _rememberShortShift() {
+    final car = _carCode;
+    final shift = configService.config.shiftPercentage;
+    if (car == null || _shortShiftByCar[car] == shift) return;
+    _shortShiftByCar[car] = shift;
+    unawaited(_shortShiftStore.write(Map.of(_shortShiftByCar)));
+  }
+
+  final TrackCatalogRepository trackRepository;
+
+  /// The track picked in Settings, when the list has it.
+  TrackInfo? get selectedTrack =>
+      trackRepository.catalog.value.byId(configService.config.trackId);
+
+  Future<void> _loadTracks() async {
+    await trackRepository.load();
+    if (_disposed) return;
+    _onCatalogChanged();
+  }
+
+  void _onCatalogChanged() {
+    if (_disposed) return;
+    _applyTrack();
+    _emitRaceState();
+  }
+
+  /// Official length and name of the selected track into the race.
+  void _applyTrack() {
+    final track = selectedTrack;
+    _race.nominalTrackLength = track?.lengthMeters ?? 0;
+    _race.trackName = track?.name ?? '';
   }
 
   /// The phone's speaker; under `flutter test` there is none, and the
   /// audio plugins would only get in the way.
   static AudioOutput _defaultAudioOutput() =>
       Platform.environment.containsKey('FLUTTER_TEST')
-          ? SilentAudioOutput()
-          : DeviceAudioOutput();
+      ? SilentAudioOutput()
+      : DeviceAudioOutput();
 
   /// Beeps and team-radio calls for the driver.
   late final RaceAudioCoach audioCoach;
@@ -151,8 +252,9 @@ class AppRuntimeController extends ChangeNotifier with WidgetsBindingObserver {
 
   /// Report frozen at the chequered flag, null while the race runs. The
   /// cool-down lap after the flag must not leak into it.
-  final ValueNotifier<RaceReport?> finishedReport =
-      ValueNotifier<RaceReport?>(null);
+  final ValueNotifier<RaceReport?> finishedReport = ValueNotifier<RaceReport?>(
+    null,
+  );
 
   late final Race _race;
   late final RaceTelemetryProcessor _processor;
@@ -291,6 +393,7 @@ class AppRuntimeController extends ChangeNotifier with WidgetsBindingObserver {
       return;
     }
 
+    _rememberShortShift();
     _syncRaceWithConfig();
     _emitRaceState();
     _emitTelemetryStateImmediately();
@@ -342,6 +445,7 @@ class AppRuntimeController extends ChangeNotifier with WidgetsBindingObserver {
     _latestPacketAt = DateTime.now();
     _packetsReceived += 1;
 
+    _applyRaceSetup(packet);
     _updateRaceModel(packet);
     _processor.handlePacket(packet);
     _syncTireTemperatureExtremes(packet.tireTemperatures);
@@ -399,7 +503,7 @@ class AppRuntimeController extends ChangeNotifier with WidgetsBindingObserver {
     _race.pitLaneTimeMs = config.pitLaneTime.inMilliseconds.toDouble();
     _race.fuelReserveLaps = config.fuelReservePercent / 100;
     _race.mandatoryStops = config.mandatoryStops;
-    _race.trackName = config.trackName;
+    _applyTrack();
     // tankCapacity and currentFuelLevel are owned by RaceTelemetryProcessor and
     // Race.recordFuel, so the consumption window sees every reading once.
   }
@@ -767,8 +871,16 @@ class AppRuntimeController extends ChangeNotifier with WidgetsBindingObserver {
 
     try {
       final logsDirectoryPath = await _ensureLogsDirectoryPath();
+      final config = configService.config;
+      final name = sessionName(
+        trackName: selectedTrack?.name ?? '',
+        timeRace: config.raceType == RaceType.timeRace,
+        laps: config.targetLaps,
+        raceTime: config.targetRaceTime,
+        date: DateTime.now(),
+      );
       final filePath =
-          '$logsDirectoryPath${Platform.pathSeparator}session_${DateTime.now().microsecondsSinceEpoch}.gt7log';
+          '$logsDirectoryPath${Platform.pathSeparator}$name.gt7log';
       final logger = RawTelemetryLogger(filePath);
       await logger.open();
       _logger = logger;
@@ -1045,7 +1157,7 @@ class AppRuntimeController extends ChangeNotifier with WidgetsBindingObserver {
     _race.pitLaneTimeMs = config.pitLaneTime.inMilliseconds.toDouble();
     _race.fuelReserveLaps = config.fuelReservePercent / 100;
     _race.mandatoryStops = config.mandatoryStops;
-    _race.trackName = config.trackName;
+    _applyTrack();
   }
 
   void _syncTireTemperatureExtremes(Gt7WheelValues values) {
@@ -1126,6 +1238,7 @@ class AppRuntimeController extends ChangeNotifier with WidgetsBindingObserver {
     _disposed = true;
     WidgetsBinding.instance.removeObserver(this);
     configService.removeListener(_handleConfigChanged);
+    raceMinutesNeeded.dispose();
     _slowStateTimer?.cancel();
     _telemetryStateTimer?.cancel();
     final replayGateway = _replayTelemetryGateway;

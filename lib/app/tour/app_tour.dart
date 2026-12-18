@@ -80,9 +80,11 @@ class AppTourScreen extends StatefulWidget {
       title: 'Set up the race',
       icon: Icons.tune,
       lines: [
-        'SETTINGS → Race, before the start: lap count or race time, pit lane '
-            'time, short shift and fuel reserve.',
-        'The reserve is the part of a lap of fuel kept in hand at each stop.',
+        'Little to set: race type and laps come from the game. In a timed '
+            'race the app asks the minutes on the grid, one tap.',
+        'The short shift is remembered for each car.',
+        'Optional, in SETTINGS → Race: the track (its official length gives '
+            'a strategy already on lap 1), mandatory stops, fuel reserve.',
         'Press APPLY to keep the changes.',
       ],
     ),

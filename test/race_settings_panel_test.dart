@@ -71,7 +71,7 @@ void main() {
   ) async {
     await pumpPanel(tester, 900);
 
-    expect(middle(tester, 'Race type'), middle(tester, 'Track name'));
+    expect(middle(tester, 'Race type'), closeTo(middle(tester, 'Track'), 2));
     expect(middle(tester, 'Pit lane seconds'), middle(tester, 'Total laps'));
     expect(middle(tester, 'Reserve\n50%'), closeTo(middle(tester, 'Shift\n85%'), 1));
     // Each slider has its explanation underneath, in its own half.
@@ -98,7 +98,7 @@ void main() {
   testWidgets('narrow screens stack the tyre sliders', (tester) async {
     await pumpPanel(tester, 400);
 
-    expect(middle(tester, 'Race type'), middle(tester, 'Track name'));
+    expect(middle(tester, 'Race type'), closeTo(middle(tester, 'Track'), 2));
     expect(
       middle(tester, 'Overheat\n90°'),
       greaterThan(middle(tester, 'Optimal\n65–80°') + 40),

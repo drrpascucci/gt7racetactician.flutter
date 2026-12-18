@@ -142,6 +142,34 @@ Dopo un rifornimento il consumo continua a usare quello misurato prima della
 sosta, finché l'auto non ha percorso un giro con il nuovo carburante: i primi
 metri in uscita dai box, da soli, facevano crollare l'autonomia di un terzo.
 
+## Preparazione della gara (meno domande possibili)
+
+Il pilota vuole partire: l'app ricava dalla telemetria tutto ciò che può.
+
+- **Tipo di gara** (`RaceSetupDetector`, `lib/app/runtime/race_setup.dart`):
+  GT7 manda `totalLaps` già in griglia (giro 0). Sopra 0 gara a giri con
+  quei giri, 0 gara a tempo; il tipo si salva in `AppConfig.raceType`, i giri
+  si leggono da ogni pacchetto. Verificato sui tre log di esempio. Anche una
+  prova libera ha `totalLaps = 0`: conta come gara a tempo.
+- **Minuti** (l'unica domanda): in una gara a tempo, una volta per sessione
+  (di nuovo se il giro torna indietro), `RaceMinutesDialog` sulla dashboard
+  chiede i minuti; tasti rapidi con l'ultimo valore in verde, più "Other".
+  Mai nei replay. Chiuso senza risposta resta il valore precedente.
+- **Short shift per auto**: `carCode` nel pacchetto; la mappa auto → %
+  sta in `SharedPreferences` (`gt7_short_shift_by_car`). Un'auto nuova tiene
+  l'ultimo valore; cambiarlo in Settings lo lega all'auto in pista.
+- **Pista** (facoltativa): **Settings → Race → Track**, elenco con ricerca
+  da `assets/data/tracks.csv` (ddm999/gt7info, `_data/db/course.csv`,
+  MIT-0, 122 tracciati con ID e lunghezza). GT7 non manda l'ID della pista.
+  La lunghezza ufficiale (`RaceOdometer.nominalTrackLength`) vale finché un
+  giro pulito non dà quella misurata, così la strategia c'è già nel giro 1;
+  si ignora se il giro in corso la supera del 5% (pista sbagliata). Le
+  misurate vengono più corte dell'1–2% (High Speed Ring 4322 m contro 4345,
+  Le Mans ~13,4 km contro 13.629). Il file di log si chiama
+  `<pista>_<giri>L|<minuti>min_<data>.gt7log` (`sessionName`). Provati e
+  scartati: riconoscimento automatico dalla linea del traguardo e download
+  periodico dell'elenco (complessità senza guadagno di tempo per il pilota).
+
 ## Gare a tempo
 
 La gara finisce al primo traguardo tagliato dopo lo scadere del tempo. Vedi
