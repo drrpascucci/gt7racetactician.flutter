@@ -157,10 +157,16 @@ Il pilota vuole partire: l'app ricava dalla telemetria tutto ciò che può.
   Mai nei replay. Chiuso senza risposta resta il valore precedente.
 - **Short shift per auto**: `carCode` nel pacchetto; la mappa auto → %
   sta in `SharedPreferences` (`gt7_short_shift_by_car`). Un'auto nuova tiene
-  l'ultimo valore; cambiarlo in Settings lo lega all'auto in pista.
+  l'ultimo valore; cambiarlo in Settings lo lega all'auto in pista, il cui
+  nome compare sotto lo slider (`assets/data/cars.csv`, `ID,Name` con
+  `ID` = `carCode`).
 - **Pista** (facoltativa): **Settings → Race → Track**, elenco con ricerca
-  da `assets/data/tracks.csv` (ddm999/gt7info, `_data/db/course.csv`,
-  MIT-0, 122 tracciati con ID e lunghezza). GT7 non manda l'ID della pista.
+  da `assets/data/tracks.csv` (134 tracciati con ID e lunghezza, SUGO e le
+  10 varianti di Autumn Ring comprese, con ID provvisori negativi). Fonti e
+  licenze dei due elenchi in `assets/data/SOURCES.md`: gt7telemtrace (MIT)
+  basato su ddm999/gt7info (MIT-0), che per le piste è fermo a maggio 2026.
+  Controllo di aggiornamento: le ultime auto e piste uscite devono esserci.
+  GT7 non manda l'ID della pista.
   La lunghezza ufficiale (`RaceOdometer.nominalTrackLength`) vale finché un
   giro pulito non dà quella misurata, così la strategia c'è già nel giro 1;
   si ignora se il giro in corso la supera del 5% (pista sbagliata). Le

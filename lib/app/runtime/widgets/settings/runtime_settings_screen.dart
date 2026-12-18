@@ -111,6 +111,7 @@ class _RuntimeSettingsScreenState extends State<RuntimeSettingsScreen> {
                                       .trackRepository
                                       .catalog
                                       .value,
+                                  carName: widget.controller.currentCarName,
                                 ),
                               ],
                             ),

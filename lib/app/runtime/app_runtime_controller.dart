@@ -146,6 +146,9 @@ class AppRuntimeController extends ChangeNotifier with WidgetsBindingObserver {
   final Map<int, int> _shortShiftByCar = {};
   int? _carCode;
 
+  /// Name of the car on track, when the car list has it.
+  String? get currentCarName => trackRepository.cars.value.nameOf(_carCode);
+
   /// A timed race was seen on the grid: the dashboard asks for the minutes.
   final ValueNotifier<bool> raceMinutesNeeded = ValueNotifier(false);
 

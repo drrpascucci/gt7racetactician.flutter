@@ -13,7 +13,11 @@ class RaceSettingsPanel extends StatefulWidget {
     required this.onSave,
     this.onTestAudio,
     this.tracks,
+    this.carName,
   });
+
+  /// Car on track: the short shift is kept for it.
+  final String? carName;
 
   /// Track list for the track picker.
   final TrackCatalog? tracks;
@@ -231,7 +235,8 @@ class RaceSettingsPanelState extends State<RaceSettingsPanel> {
 
   Widget _shiftSetting() => _withHelp(
     _shiftSlider(),
-    'Percentage of max RPM to use to reduce fuel consumption',
+    'Percentage of max RPM to use to reduce fuel consumption'
+    '${widget.carName == null ? '' : '. Kept for ${widget.carName}.'}',
   );
 
   Widget _reserveSetting() => _withHelp(

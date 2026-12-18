@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gt7_domain/gt7_domain.dart';
 import 'package:gt7_race_tactitian/app/config/app_config.dart';
 import 'package:gt7_race_tactitian/app/runtime/widgets/settings/race_settings_panel.dart';
+import 'package:gt7_race_tactitian/app/tracks/car_catalog.dart';
 import 'package:gt7_race_tactitian/app/tracks/track_catalog.dart';
 import 'package:gt7_race_tactitian/app/tracks/session_name.dart';
 
@@ -21,6 +22,31 @@ void main() {
       // Sorted by name for the picker.
       final names = catalog.tracks.map((t) => t.name).toList();
       expect(names, [...names]..sort());
+    });
+
+    test('the newest tracks are there: SUGO and Autumn Ring', () {
+      final names = catalog.tracks.map((t) => t.name).toSet();
+      expect(names, contains('SUGO International Racing Course'));
+      final autumn = catalog.tracks.where(
+        (t) => t.name.startsWith('Autumn Ring'),
+      );
+      expect(autumn, hasLength(10));
+      // Names as on the official list.
+      expect(names, contains('Nürburgring Nordschleife'));
+      expect(names, contains('Watkins Glen - Long Course'));
+      for (final track in catalog.tracks) {
+        expect(track.lengthMeters, greaterThan(0), reason: track.name);
+      }
+    });
+
+    test('cars by telemetry carCode, newest included', () {
+      final cars = CarCatalog.tryParse(
+        File('assets/data/cars.csv').readAsStringSync(),
+      )!;
+      expect(cars.length, greaterThan(500));
+      expect(cars.nameOf(3448), "BMW 2002 Turbo '74");
+      expect(cars.nameOf(3660), "Yangwang U9 Xtreme '26");
+      expect(cars.nameOf(-5), isNull);
     });
 
     test('columns are found by header; junk is no list', () {
@@ -52,6 +78,16 @@ void main() {
         date: date,
       ),
       'session_10L_20261218_090507',
+    );
+    expect(
+      sessionName(
+        trackName: 'Nürburgring 24h',
+        timeRace: false,
+        laps: 4,
+        raceTime: Duration.zero,
+        date: date,
+      ),
+      'Nurburgring_24h_4L_20261218_090507',
     );
   });
 
