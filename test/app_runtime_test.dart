@@ -78,7 +78,7 @@ void main() {
       final (controller, telemetry) = await connect(service);
       telemetry.emit(_packet(packetId: 1, currentLap: 0, totalLaps: 20));
       await settle();
-      expect(service.config.raceType, RaceType.lapRace);
+      expect(controller.raceType, RaceType.lapRace);
       expect(controller.raceState.value.raceLaps, 20);
       expect(controller.raceMinutesNeeded.value, isFalse);
     });
@@ -88,9 +88,10 @@ void main() {
         initialConfig: const AppConfig.defaults(),
       );
       final (controller, telemetry) = await connect(service);
-      telemetry.emit(_packet(packetId: 1, currentLap: 0, totalLaps: 0));
+      telemetry.emit(_packet(packetId: 1, currentLap: 1, totalLaps: 0));
       await settle();
-      expect(service.config.raceType, RaceType.timeRace);
+      expect(controller.raceType, RaceType.timeRace);
+      expect(service.config.raceType, RaceType.lapRace, reason: 'as set');
       expect(controller.raceMinutesNeeded.value, isTrue);
       await controller.setRaceMinutes(30);
       expect(controller.raceMinutesNeeded.value, isFalse);
@@ -508,7 +509,7 @@ Gt7TelemetryPacket _packet({
     minAlertRpm: 6500,
     maxAlertRpm: 7800,
     estimatedTopSpeed: 280,
-    flags: 0,
+    flags: 1,
     statusFlags: 0,
     motionFlags: 0,
     currentGear: 4,

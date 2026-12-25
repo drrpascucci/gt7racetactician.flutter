@@ -163,6 +163,31 @@ scartato: campo di testo con i giri separati da virgola. Funziona anche senza co
 sulla barra, senza litri) e nel giro 1 su pista sconosciuta. L'elenco vuoto
 vale come AUTOMATIC. L'impostazione resta per le gare successive.
 
+**Consumo troppo alto** (solo con le soste scelte dal pilota): se il
+carburante non arriva alla prossima sosta scelta, NEXT STOP mostra quel giro
+in rosso (`StintPlan.plannedPitLap`) e accanto, in verde, l'ultimo giro
+raggiungibile con la riserva (`nextPitLap`). A inizio giro il banner diventa
+rosso con CONSUMPTION TOO HIGH e la voce dice `Consumption too high. Pit by
+lap N`. Si aggiorna in tempo reale nei due versi: qui il blocco "solo in
+anticipo" non vale, c'è solo un decimo di giro di isteresi. Sul giro verde
+resta BOX.
+
+**Consumo affidabile solo dopo circa un giro**
+(`FuelConsumptionModel.measuredMeters`): la partenza a pieno gas consuma il
+doppio (High Speed Ring: 5,8 L/km a 150 m, 3,0 a regime) e nel giro 1
+spostava la sosta dal 12 al 7. Prima di allora il carburante non sposta le
+soste scelte (salvo autonomia sotto i 2 giri) e niente viene bloccato.
+
+**Buchi di telemetria** (STOP/START, app in background; oltre 1 s):
+`Race.resumeAfterGap` riparte a misurare, altrimenti il carburante bruciato
+su metri mai visti gonfia il consumo; il giro visto in parte non misura la
+pista. Una gara ricominciata nel frattempo si riconosce da giro, giri
+totali, auto, ultimo e miglior tempo, o serbatoio più pieno nel giro 1.
+
+`test/race_scenarios_test.dart` guida gare intere nel controller vero con
+`test/support/simulated_race.dart` (menu, griglia, STOP/START, pausa, soste,
+riapertura): ogni modifica alla strategia va provata lì.
+
 STOPS REMAINING è il numero di soste del piano (`StintPlan.pitStops`), cioè
 le stesse disegnate sulla barra.
 
@@ -176,9 +201,15 @@ Il pilota vuole partire: l'app ricava dalla telemetria tutto ciò che può.
 
 - **Tipo di gara** (`RaceSetupDetector`, `lib/app/runtime/race_setup.dart`):
   GT7 manda `totalLaps` già in griglia (giro 0). Sopra 0 gara a giri con
-  quei giri, 0 gara a tempo; il tipo si salva in `AppConfig.raceType`, i giri
-  si leggono da ogni pacchetto. Verificato sui tre log di esempio. Anche una
-  prova libera ha `totalLaps = 0`: conta come gara a tempo.
+  quei giri, 0 gara a tempo. Vale solo per la sessione in pista
+  (`AppRuntimeController.raceType`, `RaceViewState.raceType`) e **non
+  riscrive mai il tipo salvato in Settings**: menu, replay e griglie online
+  mandano `0/0` (online per 18 s prima dei giri veri), e l'app riapriva con
+  gara a tempo. Da fermi in griglia con `0/0` si aspettano 30 s. Da soli in
+  pista (`totalCars` 1) vale la gara di Settings, senza domande.
+- **Solo pacchetti in pista** (`Gt7TelemetryPacket.isOnTrack`, bit 0 di
+  `flags`): gli altri non toccano il modello di gara. In pausa (`isPaused`,
+  bit 1) l'auto è congelata: non è una sosta e il cronometro è fermo.
 - **Minuti** (l'unica domanda): in una gara a tempo, una volta per sessione
   (di nuovo se il giro torna indietro), `RaceMinutesDialog` sulla dashboard
   chiede i minuti; tasti rapidi con l'ultimo valore in verde, più "Other".

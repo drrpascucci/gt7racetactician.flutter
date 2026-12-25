@@ -9,65 +9,109 @@ void main() {
   const config = AppConfig.defaults();
 
   group('detector', () {
+    RaceSetupUpdate send(
+      RaceSetupDetector d, {
+      required int laps,
+      required int lap,
+      int car = 7,
+      int cars = 16,
+      double kph = 80,
+      bool replay = false,
+      RaceType saved = RaceType.lapRace,
+    }) => d.onPacket(
+      totalLaps: laps,
+      currentLap: lap,
+      carCode: car,
+      totalCars: cars,
+      speedKph: kph,
+      config: config.copyWith(raceType: saved),
+      replay: replay,
+    );
+
     test('lap race from the grid: the type, nothing asked', () {
       final d = RaceSetupDetector();
-      final u = d.onPacket(
-        totalLaps: 20,
-        currentLap: 0,
-        carCode: 7,
-        config: config.copyWith(raceType: RaceType.timeRace),
-      );
-      expect(u.config!.raceType, RaceType.lapRace);
+      final u = send(d, laps: 20, lap: 0, saved: RaceType.timeRace);
+      expect(d.sessionType, RaceType.lapRace);
       expect(u.askMinutes, isFalse);
       expect(u.newCar, 7);
     });
 
     test('timed race: asked once per session, again after a restart', () {
       final d = RaceSetupDetector();
-      RaceSetupUpdate at(int lap) =>
-          d.onPacket(totalLaps: 0, currentLap: lap, carCode: 7, config: config);
-      final first = at(0);
-      expect(first.config!.raceType, RaceType.timeRace);
-      expect(first.askMinutes, isTrue);
-      expect(at(0).askMinutes, isFalse);
-      expect(at(1).askMinutes, isFalse);
-      expect(at(0).askMinutes, isTrue, reason: 'new session');
+      expect(send(d, laps: 0, lap: 0).askMinutes, isTrue);
+      expect(d.sessionType, RaceType.timeRace);
+      expect(send(d, laps: 0, lap: 0).askMinutes, isFalse);
+      expect(send(d, laps: 0, lap: 1).askMinutes, isFalse);
+      expect(
+        send(d, laps: 0, lap: 0).askMinutes,
+        isTrue,
+        reason: 'new session',
+      );
     });
 
-    test('nothing in the menus, nothing asked in a replay', () {
+    test('standing on the grid: laps may still come, up to 30 s', () {
       final d = RaceSetupDetector();
-      final menu = d.onPacket(
-        totalLaps: 0,
-        currentLap: -1,
-        carCode: 7,
-        config: config,
+      for (var i = 0; i < 1800; i++) {
+        expect(send(d, laps: 0, lap: 0, kph: 0).askMinutes, isFalse);
+      }
+      expect(send(d, laps: 0, lap: 0, kph: 0).askMinutes, isTrue);
+      // Set to timed in Settings: no reason to wait.
+      expect(
+        send(
+          RaceSetupDetector(),
+          laps: 0,
+          lap: 0,
+          kph: 0,
+          saved: RaceType.timeRace,
+        ).askMinutes,
+        isTrue,
       );
-      expect(menu.config, isNull);
-      expect(menu.askMinutes, isFalse);
-      final replay = RaceSetupDetector().onPacket(
-        totalLaps: 0,
-        currentLap: 0,
-        carCode: 7,
-        config: config,
-        replay: true,
-      );
-      expect(replay.askMinutes, isFalse);
-      expect(replay.config!.raceType, RaceType.timeRace);
+    });
+
+    test('no session, alone on track or a replay: nothing asked', () {
+      final d = RaceSetupDetector();
+      expect(send(d, laps: 0, lap: -1).askMinutes, isFalse);
+      expect(send(d, laps: 0, lap: 1, cars: 1).askMinutes, isFalse);
+      expect(d.sessionType, isNull);
+      expect(send(d, laps: 0, lap: 1, replay: true).askMinutes, isFalse);
+      expect(d.sessionType, RaceType.timeRace);
     });
 
     test('the car is reported only when it changes', () {
       final d = RaceSetupDetector();
-      RaceSetupUpdate car(int code) => d.onPacket(
-        totalLaps: 5,
-        currentLap: 1,
-        carCode: code,
-        config: config,
-      );
+      RaceSetupUpdate car(int code) => send(d, laps: 5, lap: 1, car: code);
       expect(car(7).newCar, 7);
       expect(car(7).newCar, isNull);
       expect(car(9).newCar, 9);
       expect(car(0).newCar, isNull);
     });
+  });
+
+  testWidgets('the question goes away when the laps come', (tester) async {
+    final needed = ValueNotifier(true);
+    addTearDown(needed.dispose);
+    int? picked = -1;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () async => picked = await RaceMinutesDialog.show(
+              context,
+              lastMinutes: 25,
+              needed: needed,
+            ),
+            child: const Text('open'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    expect(find.byType(RaceMinutesDialog), findsOneWidget);
+    needed.value = false;
+    await tester.pumpAndSettle();
+    expect(find.byType(RaceMinutesDialog), findsNothing);
+    expect(picked, isNull);
   });
 
   testWidgets('minutes: one tap, the last length highlighted', (tester) async {

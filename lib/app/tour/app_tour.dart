@@ -157,6 +157,8 @@ class AppTourScreen extends StatefulWidget {
             'that lap.',
         'In the pit lane NEXT STOP shows the total litres to have when '
             'refuelling ends, worked out from where you are.',
+        'Stops on your own laps: when the fuel will not last, NEXT STOP shows '
+            'your lap in red and the last lap you can reach in green.',
         'STOPS REMAINING counts the stops still planned.',
       ],
     ),

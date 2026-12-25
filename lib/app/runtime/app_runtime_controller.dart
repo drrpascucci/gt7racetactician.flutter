@@ -178,11 +178,14 @@ class AppRuntimeController extends ChangeNotifier with WidgetsBindingObserver {
     if (minutes <= 0) return;
     await configService.save(
       configService.config.copyWith(
-        raceType: RaceType.timeRace,
         targetRaceTime: Duration(minutes: minutes),
       ),
     );
   }
+
+  /// The race on track as GT7 describes it, else as set in Settings.
+  RaceType get raceType =>
+      _raceSetup.sessionType ?? configService.config.raceType;
 
   /// Question closed without an answer: the last race length stays.
   void dismissRaceMinutes() => raceMinutesNeeded.value = false;
@@ -195,20 +198,23 @@ class AppRuntimeController extends ChangeNotifier with WidgetsBindingObserver {
       totalLaps: packet.totalLaps,
       currentLap: packet.currentLap,
       carCode: packet.carCode,
+      totalCars: packet.totalCars,
+      speedKph: packet.speedKph,
       config: current,
       replay: _replayMode,
     );
-    var config = update.config;
+    // Online the lap count may come after the question went up.
+    if (raceType == RaceType.lapRace) raceMinutesNeeded.value = false;
     final car = update.newCar;
     if (car != null) {
       _carCode = car;
       final shift = _shortShiftByCar[car];
-      final base = config ?? current;
-      if (shift != null && shift != base.shiftPercentage) {
-        config = base.copyWith(shiftPercentage: shift);
+      if (shift != null && shift != current.shiftPercentage) {
+        unawaited(
+          configService.save(current.copyWith(shiftPercentage: shift)),
+        );
       }
     }
-    if (config != null) unawaited(configService.save(config));
     if (update.askMinutes) raceMinutesNeeded.value = true;
   }
 
@@ -298,6 +304,10 @@ class AppRuntimeController extends ChangeNotifier with WidgetsBindingObserver {
   Timer? _slowStateTimer;
   Timer? _telemetryStateTimer;
   Gt7TelemetryPacket? _latestPacket;
+
+  /// Last packet of the driver's car on track: menus and replays say nothing
+  /// about the race.
+  Gt7TelemetryPacket? _latestRacePacket;
   DateTime? _lastTelemetryStateEmissionAt;
   DateTime? _latestPacketAt;
   Gt7WheelValues _minimumTireTemperatures = _zeroWheelValues;
@@ -512,9 +522,12 @@ class AppRuntimeController extends ChangeNotifier with WidgetsBindingObserver {
     _latestPacketAt = DateTime.now();
     _packetsReceived += 1;
 
-    _applyRaceSetup(packet);
-    _updateRaceModel(packet);
-    _processor.handlePacket(packet);
+    if (packet.isOnTrack) {
+      _latestRacePacket = packet;
+      _applyRaceSetup(packet);
+      _updateRaceModel(packet);
+      _processor.handlePacket(packet);
+    }
     _syncTireTemperatureExtremes(packet.tireTemperatures);
     _currentGear = packet.currentGear;
 
@@ -563,7 +576,7 @@ class AppRuntimeController extends ChangeNotifier with WidgetsBindingObserver {
 
   void _updateRaceModel(Gt7TelemetryPacket packet) {
     final config = configService.config;
-    _race.raceType = config.raceType;
+    _race.raceType = raceType;
     final gameLaps = packet.totalLaps;
     _race.raceLaps = gameLaps > 0 ? gameLaps : config.targetLaps;
     _race.raceTimeMs = config.targetRaceTime.inMilliseconds.toDouble();
@@ -951,7 +964,7 @@ class AppRuntimeController extends ChangeNotifier with WidgetsBindingObserver {
       final config = configService.config;
       final name = sessionName(
         trackName: selectedTrack?.name ?? '',
-        timeRace: config.raceType == RaceType.timeRace,
+        timeRace: raceType == RaceType.timeRace,
         laps: config.targetLaps,
         raceTime: config.targetRaceTime,
         date: DateTime.now(),
@@ -1139,9 +1152,8 @@ class AppRuntimeController extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   Race _buildRaceSnapshot() {
-    if (_latestPacket != null) {
-      _updateRaceModel(_latestPacket!);
-    }
+    final packet = _latestRacePacket;
+    if (packet != null) _updateRaceModel(packet);
     return _race;
   }
 
@@ -1235,7 +1247,7 @@ class AppRuntimeController extends ChangeNotifier with WidgetsBindingObserver {
 
   void _syncRaceWithConfig() {
     final config = configService.config;
-    _race.raceType = config.raceType;
+    _race.raceType = raceType;
     _race.raceLaps = config.targetLaps;
     _race.raceTimeMs = config.targetRaceTime.inMilliseconds.toDouble();
     _race.pitLaneTimeMs = config.pitLaneTime.inMilliseconds.toDouble();

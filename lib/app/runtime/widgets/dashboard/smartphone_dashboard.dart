@@ -47,6 +47,7 @@ class SmartphoneDashboard extends StatelessWidget {
             children: [
               Expanded(
                 child: FuelStopBox(
+                  plannedPitLap: race.plannedPitLap,
                   pitWindowStart: race.predictedPitWindowStart,
                   pitWindowEnd: race.predictedPitWindowEnd,
                   hasData: hasData,

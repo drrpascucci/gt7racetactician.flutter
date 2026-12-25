@@ -65,6 +65,42 @@ class FuelConsumptionModel {
     return used / meters;
   }
 
+  /// Metres the average rests on. The launch alone burns twice as much as a
+  /// lap at racing speed: until about a lap has been run the figure is too
+  /// high to move a stop on.
+  double get measuredMeters {
+    final anchor = _windowAnchor();
+    return anchor == null
+        ? 0
+        : _currentMeters - anchor.meters + _carriedMeters;
+  }
+
+  /// Starts measuring afresh from [fuel] after a stretch without telemetry:
+  /// fuel burned over metres never seen would pass for a thirstier car. What
+  /// was measured before stays in the average, as after a refuel.
+  void resumeAfterGap({required double odometerMeters, required double fuel}) {
+    if (!_hasReading) return;
+    _carryMeasured();
+    _anchors
+      ..clear()
+      ..add(_FuelAnchor(lapNumber: -1, meters: odometerMeters, fuel: fuel));
+    _refuellingNow = false;
+    _currentFuel = fuel;
+    _currentMeters = odometerMeters;
+  }
+
+  void _carryMeasured() {
+    _lastKnownFuelPerMeter = fuelPerMeter;
+    final anchor = _windowAnchor();
+    if (anchor == null) return;
+    final meters = _currentMeters - anchor.meters + _carriedMeters;
+    final used = anchor.fuel - _currentFuel + _carriedUsed;
+    if (meters >= _minimumSegmentMeters && used > 0) {
+      _carriedMeters = meters;
+      _carriedUsed = used;
+    }
+  }
+
   /// Litres consumed over one lap of [trackLength], for display purposes.
   double fuelPerLap(double trackLength) {
     if (trackLength <= 0) {
@@ -114,18 +150,9 @@ class FuelConsumptionModel {
     if (rising) {
       // Preserve the burn measured before the stop; the tank is being filled,
       // so every historical anchor is now meaningless as a fuel reading.
-      _lastKnownFuelPerMeter = fuelPerMeter;
-      final anchor = _windowAnchor();
-      if (anchor != null) {
-        final meters = _currentMeters - anchor.meters + _carriedMeters;
-        final used = anchor.fuel - _currentFuel + _carriedUsed;
-        // Only the first rising sample sees the stint; later ones measure the
-        // few centimetres since the previous sample and keep the carry.
-        if (meters >= _minimumSegmentMeters && used > 0) {
-          _carriedMeters = meters;
-          _carriedUsed = used;
-        }
-      }
+      // Only the first rising sample sees the stint; later ones measure the
+      // few centimetres since the previous sample and keep the carry.
+      _carryMeasured();
       _anchors
         ..clear()
         ..add(_FuelAnchor(lapNumber: -1, meters: odometerMeters, fuel: fuel));

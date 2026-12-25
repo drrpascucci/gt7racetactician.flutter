@@ -22,6 +22,11 @@ class RaceTelemetryProcessor {
   Gt7Vector3? _lastPosition;
   int? _currentLapNumber;
   int? _lapStartPacketId;
+  Gt7TelemetryPacket? _lastPacket;
+
+  /// Packets missing in a row (1 s) that count as telemetry interrupted, not
+  /// as a few lost on the network.
+  static const int _gapPackets = 60;
 
   double? _speedHoldReference;
   int _speedHoldPackets = 0;
@@ -45,13 +50,30 @@ class RaceTelemetryProcessor {
   double get totalDistanceMeters => race.odometer.totalMeters;
 
   void handlePacket(Gt7TelemetryPacket packet) {
+    if (packet.isPaused) {
+      _skipPause(packet);
+      return;
+    }
     _detectSessionRestart(packet);
+    final lastId = _lastPacketId;
+    final afterGap =
+        lastId != null &&
+        (packet.packetId < lastId || packet.packetId - lastId > _gapPackets);
+    if (afterGap) {
+      race.resumeAfterGap(packet.fuelLevel);
+      if (packet.currentLap != _currentLapNumber) _lastPosition = null;
+      _speedHoldReference = null;
+      _speedHoldPackets = 0;
+      _stationaryPackets = 0;
+    }
     // Tank size is pure telemetry, so it belongs here rather than in config.
     if (packet.fuelCapacity > 0) {
       race.tankCapacity = packet.fuelCapacity;
     }
     _accumulateDistance(packet);
     _syncLap(packet);
+    // A lap joined part way through does not measure the track either.
+    if (afterGap) race.odometer.markLapSeenInPart();
     // Fuel must be recorded after the lap sync so a refuel is attributed to the
     // lap actually being run — stops routinely happen just past the line.
     race.recordFuel(packet.fuelLevel);
@@ -60,6 +82,18 @@ class RaceTelemetryProcessor {
 
     _lastPacketId = packet.packetId;
     _lastPosition = packet.position;
+    _lastPacket = packet;
+  }
+
+  /// A paused game is not a car standing in the pits, and its lap clock is
+  /// stopped.
+  void _skipPause(Gt7TelemetryPacket packet) {
+    final lastId = _lastPacketId;
+    if (lastId == null) return;
+    final ticks = packet.packetId - lastId;
+    final lapStart = _lapStartPacketId;
+    if (lapStart != null && ticks > 0) _lapStartPacketId = lapStart + ticks;
+    _lastPacketId = packet.packetId;
   }
 
   /// Records a change to the next gear up with the RPM it was made at.
@@ -87,11 +121,31 @@ class RaceTelemetryProcessor {
     _lastRpm = packet.engineRpm;
   }
 
+  /// A new race: the lap counter went back, or what cannot change during a
+  /// race did. The latter tells a race restarted between STOP and START from
+  /// the same one resumed.
   void _detectSessionRestart(Gt7TelemetryPacket packet) {
     final current = _currentLapNumber;
-    if (current != null && packet.currentLap < current) {
-      reset();
-    }
+    final last = _lastPacket;
+    if (current == null || last == null) return;
+    final sameLap = packet.currentLap == current;
+    final ticks = packet.packetId - (_lastPacketId ?? last.packetId);
+    final gap = ticks < 0 || ticks > _gapPackets;
+    final restarted =
+        packet.currentLap < current ||
+        packet.totalLaps != last.totalLaps ||
+        packet.carCode != last.carCode ||
+        (gap && sameLap && packet.lastLapTimeMs != last.lastLapTimeMs) ||
+        // Nobody refuels on lap 1: a fuller tank is a new start.
+        (gap &&
+            sameLap &&
+            current == 1 &&
+            packet.fuelLevel > last.fuelLevel + 0.5) ||
+        // The best lap only ever gets better.
+        (gap &&
+            last.bestLapTimeMs > 0 &&
+            packet.bestLapTimeMs > last.bestLapTimeMs);
+    if (restarted) reset();
   }
 
   /// Adds the displacement between two packets.
@@ -266,6 +320,7 @@ class RaceTelemetryProcessor {
     _lastPosition = null;
     _currentLapNumber = null;
     _lapStartPacketId = null;
+    _lastPacket = null;
     _speedHoldReference = null;
     _speedHoldPackets = 0;
     _stationaryPackets = 0;

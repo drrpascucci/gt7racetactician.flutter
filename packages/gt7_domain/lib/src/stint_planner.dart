@@ -54,6 +54,7 @@ class StintPlan {
     this.traveledMeters = 0,
     this.finishMeters = 0,
     this.refuelTargetLitres = 0,
+    this.plannedPitLap = -1,
   });
 
   const StintPlan.empty()
@@ -68,7 +69,8 @@ class StintPlan {
       pitStops = const <PlannedPitStop>[],
       traveledMeters = 0,
       finishMeters = 0,
-      refuelTargetLitres = 0;
+      refuelTargetLitres = 0,
+      plannedPitLap = -1;
 
   final List<RaceStint> stints;
 
@@ -91,6 +93,15 @@ class StintPlan {
   ///
   /// This is the *latest* lap that still avoids running dry.
   final int nextPitLap;
+
+  /// The next stop as the driver placed it, or -1 without stops of theirs.
+  ///
+  /// Later than [nextPitLap] when the fuel does not get there: that one is
+  /// then the last lap before running dry.
+  final int plannedPitLap;
+
+  /// Whether the car burns too much to reach the driver's next stop.
+  bool get consumptionTooHigh => nextPitLap > 0 && plannedPitLap > nextPitLap;
 
   /// Earliest lap the driver can pit and still reach the flag on the stops
   /// that remain, or -1 when there is no usable window.
@@ -179,7 +190,8 @@ class StintPlanner {
   ///
   /// [manualStopLaps] are the laps, in order, at the end of which the driver
   /// decided to stop (tyres, compounds); they replace the mandatory stops.
-  /// See [_manualPitStops] for how the fuel can still change them.
+  /// See [_manualPitStops] for how the fuel can still change them; while
+  /// [fuelMeasured] is false the consumption is not reliable enough to.
   StintPlan plan({
     required RaceType raceType,
     required int raceLaps,
@@ -203,6 +215,7 @@ class StintPlanner {
     int mandatoryStops = 0,
     double lastStopMeters = 0,
     List<int> manualStopLaps = const <int>[],
+    bool fuelMeasured = true,
   }) {
     if (trackLength <= 0) {
       // Lap 1 on an unknown track: no distances yet, but the laps the driver
@@ -217,6 +230,7 @@ class StintPlanner {
           : StintPlan(
               stints: const <RaceStint>[],
               nextPitLap: laps.first,
+              plannedPitLap: laps.first,
               earliestPitLap: laps.first,
               remainingStops: laps.length,
               remainingMeters: 0,
@@ -283,6 +297,7 @@ class StintPlanner {
                 currentFuel: currentFuel,
                 fuelPerMeter: fuelPerMeter,
                 tankCapacity: tankCapacity,
+                fuelMeasured: fuelMeasured,
                 boxNow: boxNow,
               ).length
             : !boxNow && meters <= rangeMeters
@@ -335,9 +350,17 @@ class StintPlanner {
         fuelPerMeter: fuelPerMeter,
         tankCapacity: tankCapacity,
         latestFirstStopLap: latestFirstStopLap,
+        fuelMeasured: fuelMeasured,
         boxNow: boxNow,
       );
       if (stops.isNotEmpty) {
+        final planned = _manualStopsLeft(
+          manualStopLaps,
+          position: traveledMeters,
+          lastStop: boxNow ? traveledMeters : lastStopMeters,
+          finishMeters: finishMeters,
+          trackLength: trackLength,
+        );
         final hasFuel = fuelPerMeter > 0 && tankCapacity > 0;
         // Fuel for a stop made right here: up to the next one of the plan.
         final next = _manualStopsLeft(
@@ -352,6 +375,7 @@ class StintPlanner {
             : next.first.lap * trackLength;
         return _planFromStops(
           pitStops: stops,
+          plannedPitLap: boxNow || planned.isEmpty ? -1 : planned.first.lap,
           earliestPitLap: stops.first.lap,
           refuelTargetLitres: boxNow
               ? stops.first.fuelAfterRefuelLitres
@@ -705,6 +729,7 @@ class StintPlanner {
     required double fuelPerMeter,
     required double tankCapacity,
     required double avgLapTimeMs,
+    int plannedPitLap = -1,
   }) {
     final finalLap = (finishMeters / trackLength).round();
     final stints = <RaceStint>[];
@@ -736,6 +761,7 @@ class StintPlanner {
     return StintPlan(
       stints: List<RaceStint>.unmodifiable(stints),
       nextPitLap: pitStops.first.lap,
+      plannedPitLap: plannedPitLap,
       earliestPitLap: earliestPitLap,
       remainingStops: pitStops.length,
       remainingMeters: remainingMeters,
@@ -788,6 +814,8 @@ class StintPlanner {
   /// would come before half way it is an extra stop and the planned one
   /// stays. After the last planned stop, fuel stops are added if the flag is
   /// still out of reach. Without fuel figures the laps are taken as they are.
+  /// Until the consumption is measured ([fuelMeasured]) it moves a stop only
+  /// with less than [_unmeasuredRangeLaps] in the tank.
   /// Empty when none of [stopLaps] is left: the fuel alone decides then.
   List<PlannedPitStop> _manualPitStops({
     required List<int> stopLaps,
@@ -799,6 +827,7 @@ class StintPlanner {
     required double fuelPerMeter,
     required double tankCapacity,
     int? latestFirstStopLap,
+    bool fuelMeasured = true,
     bool boxNow = false,
   }) {
     const maxStops = 50;
@@ -849,7 +878,11 @@ class StintPlanner {
       if (planned == null && position + range >= finishMeters) {
         break;
       }
-      if (!hasFuel) {
+      final trustPlan =
+          !fuelMeasured &&
+          planned != null &&
+          range > _unmeasuredRangeLaps * trackLength;
+      if (!hasFuel || trustPlan) {
         left.removeAt(0);
         stopAt(planned!.lap, planned.lap * trackLength);
         continue;
@@ -861,6 +894,7 @@ class StintPlanner {
         currentLap: currentLap,
         trackLength: trackLength,
         latestLap: stops.isEmpty ? latestFirstStopLap : null,
+        latestLapSlack: _fuelLapSlack,
       );
       if (planned != null && planned.lap <= reach) {
         left.removeAt(0);
@@ -886,19 +920,29 @@ class StintPlanner {
     return stops;
   }
 
+  /// Laps of range under which even a rough consumption figure moves a stop.
+  static const double _unmeasuredRangeLaps = 2;
+
+  /// Laps of fuel to spare before the last lap the fuel reaches moves later
+  /// again: it follows the consumption both ways without flickering.
+  static const double _fuelLapSlack = 0.1;
+
   /// Lap at the end of which to pit, for a car at [position] with
   /// [rangeMeters] of fuel.
   ///
   /// The last lap line reached with [pitLineReserveLaps] still in the tank;
   /// if even the current lap's line comes too close, the current lap; if that
   /// line is out of reach altogether, the last line the fuel reaches. Never
-  /// later than [latestLap] when one is given and still ahead.
+  /// later than [latestLap] when one is given and still ahead, unless
+  /// [latestLapSlack] (in laps) is given too: with that much fuel to spare
+  /// past the boundary the later lap is taken.
   int _stopLap({
     required double position,
     required double rangeMeters,
     required int currentLap,
     required double trackLength,
     int? latestLap,
+    double? latestLapSlack,
   }) {
     // A hair of tolerance so a stint planned to end exactly on a line with the
     // reserve in hand is not pushed a lap earlier by rounding.
@@ -912,7 +956,11 @@ class StintPlanner {
     // mean nothing to the driver).
     var lap = safe >= currentLap ? safe : currentLap;
     if (latestLap != null && latestLap >= currentLap && latestLap < lap) {
-      lap = latestLap;
+      if (latestLapSlack == null) return latestLap;
+      final clear =
+          ((position + rangeMeters - reserve) / trackLength - latestLapSlack)
+              .floor();
+      lap = max(latestLap, min(lap, clear));
     }
     return lap;
   }

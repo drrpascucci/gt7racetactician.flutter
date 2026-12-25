@@ -96,5 +96,12 @@ class Gt7TelemetryPacket {
 
   double get speedKph => speedMps * 3.6;
 
+  /// The driver's car is on track. False in the menus, the race lobby and
+  /// replays, where GT7 sends laps `0/0` or `-1/-1` whatever the race.
+  bool get isOnTrack => flags & 0x01 != 0;
+
+  /// The game is paused: packets keep coming with the car frozen.
+  bool get isPaused => flags & 0x02 != 0;
+
   double get relativeBoost => boost - 1.0;
 }

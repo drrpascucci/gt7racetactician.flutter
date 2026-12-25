@@ -77,12 +77,15 @@ class RaceAudioCoach {
   }
 
   static String nextPitPhrase(int lap) => 'Next pit at lap $lap';
+  static String consumptionTooHighPhrase(int lap) =>
+      'Consumption too high. Pit by lap $lap';
   static const boxPhrase = 'Box this lap';
   static const goPhrase = 'Go! Go! Go!';
 
   /// The call at the start of a lap: laps (or minutes) left, then the next
   /// pit lap when there is one still to come. The pit lap itself has its own
-  /// call, [boxThisLap].
+  /// call, [boxThisLap]. When the fuel does not reach the driver's own stop
+  /// it says so, with the last lap before running dry.
   static String lapCall({
     required RaceType raceType,
     required int remainingLaps,
@@ -90,12 +93,16 @@ class RaceAudioCoach {
     required int currentLap,
     required int nextPitLap,
     required int remainingStops,
+    bool consumptionTooHigh = false,
   }) {
     final remaining = raceType == RaceType.timeRace
         ? timeRemainingPhrase(remainingTime)
         : lapsRemainingPhrase(remainingLaps);
     if (remainingStops > 0 && nextPitLap > currentLap) {
-      return '$remaining. ${nextPitPhrase(nextPitLap)}';
+      final pit = consumptionTooHigh
+          ? consumptionTooHighPhrase(nextPitLap)
+          : nextPitPhrase(nextPitLap);
+      return '$remaining. $pit';
     }
     return remaining;
   }

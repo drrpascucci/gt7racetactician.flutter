@@ -65,6 +65,7 @@ class PortraitDashboard extends StatelessWidget {
     );
     final stops = _pair(
       FuelStopBox(
+        plannedPitLap: race.plannedPitLap,
         pitWindowStart: race.predictedPitWindowStart,
         pitWindowEnd: race.predictedPitWindowEnd,
         hasData: hasData,

@@ -12,7 +12,7 @@ class StrategySection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final config = race.config;
-    final raceLength = config.raceType == RaceType.timeRace
+    final raceLength = race.raceType == RaceType.timeRace
         ? '${config.targetRaceTime.inMinutes} min'
         : '${config.targetLaps} laps';
     final avgTargetMs = config.targetLaps <= 0

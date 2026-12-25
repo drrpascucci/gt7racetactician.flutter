@@ -400,7 +400,7 @@ Gt7TelemetryPacket _packet({
     minAlertRpm: 6500,
     maxAlertRpm: 7800,
     estimatedTopSpeed: 280,
-    flags: 0,
+    flags: 1,
     statusFlags: 0,
     motionFlags: 0,
     currentGear: 4,

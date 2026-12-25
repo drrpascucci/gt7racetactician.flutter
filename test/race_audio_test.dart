@@ -28,7 +28,12 @@ class RecordingOutput implements AudioOutput {
 void main() {
   group('phrases', () {
     test('lap race: laps left, then the next pit when still to come', () {
-      String call({int remaining = 12, int pit = 15, int stops = 1}) =>
+      String call({
+        int remaining = 12,
+        int pit = 15,
+        int stops = 1,
+        bool tooHigh = false,
+      }) =>
           RaceAudioCoach.lapCall(
             raceType: RaceType.lapRace,
             remainingLaps: remaining,
@@ -36,9 +41,14 @@ void main() {
             currentLap: 9,
             nextPitLap: pit,
             remainingStops: stops,
+            consumptionTooHigh: tooHigh,
           );
       expect(call(), '12 laps remaining. Next pit at lap 15');
       expect(call(stops: 0), '12 laps remaining');
+      expect(
+        call(tooHigh: true),
+        '12 laps remaining. Consumption too high. Pit by lap 15',
+      );
       // The pit lap has its own call: box this lap.
       expect(call(pit: 9), '12 laps remaining');
       expect(call(remaining: 1, stops: 0), 'Final lap');

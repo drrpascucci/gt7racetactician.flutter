@@ -46,6 +46,32 @@ void main() {
     expect(backgroundOf(tester), const Color(0xFF1A1A1A));
   });
 
+  testWidgets('fuel short of the planned stop: planned red, last lap green', (
+    tester,
+  ) async {
+    FuelStopBox box({int current = 3, bool inPit = false}) => FuelStopBox(
+      pitWindowStart: 7,
+      pitWindowEnd: 7,
+      plannedPitLap: 12,
+      hasData: true,
+      currentLap: current,
+      isInPitLane: inPit,
+      refuelTargetLitres: 40,
+      finishesWithoutStopping: false,
+    );
+    await pump(tester, box());
+    final text = tester.widget<Text>(find.text('L 12  L 7'));
+    final spans = (text.textSpan! as TextSpan).children!.cast<TextSpan>();
+    expect(spans.first.style!.color, FuelStopBox.plannedLapColor);
+    expect(spans.last.style!.color, FuelStopBox.fuelLapColor);
+
+    // The lap of the fuel, and the lane, read as ever.
+    await pump(tester, box(current: 7));
+    expect(find.text('BOX'), findsOneWidget);
+    await pump(tester, box(inPit: true));
+    expect(find.text('40 L'), findsOneWidget);
+  });
+
   testWidgets('shows the window as "L start - end" when it spans laps', (
     tester,
   ) async {

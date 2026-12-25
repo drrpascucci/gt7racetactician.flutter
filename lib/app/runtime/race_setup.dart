@@ -9,19 +9,33 @@ import '../config/app_config.dart';
 /// little as possible before the start.
 ///
 /// GT7 sends the total laps from the grid (lap 0): above 0 a lap race with
-/// that many laps, 0 a timed race. The race length in minutes is not in the
-/// telemetry: it is the one question, asked once per session, and only in a
-/// timed race. The short shift is remembered per car (`carCode`).
+/// that many laps, 0 a timed race. It holds for the session on track only and
+/// never replaces the race type saved in Settings: that is the driver's.
+/// The race length in minutes is not in the telemetry: it is the one question,
+/// asked once per session, and only in a timed race. The short shift is
+/// remembered per car (`carCode`).
 class RaceSetupDetector {
   int? _lastLap;
   int? _lastCar;
   bool _minutesAsked = false;
+  int _gridPackets = 0;
 
-  /// Applies one packet. [replay]: a recorded session, nothing is asked.
+  /// Race type of the session on track, null while the game has not said.
+  RaceType? sessionType;
+
+  /// How long a car stands on a grid without a lap count before the race is
+  /// taken for a timed one (30 s): online the count came 18 s late.
+  static const int _gridWaitPackets = 1800;
+  static const double _movingKph = 5;
+
+  /// Applies one packet of a car on track. [replay]: a recorded session,
+  /// nothing is asked.
   RaceSetupUpdate onPacket({
     required int totalLaps,
     required int currentLap,
     required int carCode,
+    required int totalCars,
+    required double speedKph,
     required AppConfig config,
     bool replay = false,
   }) {
@@ -29,19 +43,32 @@ class RaceSetupDetector {
     if (lastLap != null && currentLap < lastLap) {
       // A new session (restart, next race): ask again.
       _minutesAsked = false;
+      _gridPackets = 0;
+      sessionType = null;
     }
     _lastLap = currentLap;
 
-    // Lap -1: no session on screen (menus).
+    // Lap -1: no session yet.
     if (currentLap < 0) return const RaceSetupUpdate();
 
-    // The laps themselves the race takes from each packet: only the type is
-    // kept in the settings.
-    final type = totalLaps > 0 ? RaceType.lapRace : RaceType.timeRace;
-    final changed = type != config.raceType;
+    if (totalLaps > 0) {
+      sessionType = RaceType.lapRace;
+    } else if (totalCars > 1) {
+      // The laps may still be on their way while the car stands on the grid.
+      if (currentLap == 0) _gridPackets++;
+      if (config.raceType == RaceType.timeRace ||
+          currentLap > 0 ||
+          speedKph > _movingKph ||
+          _gridPackets > _gridWaitPackets) {
+        sessionType = RaceType.timeRace;
+      }
+    } else {
+      // Alone on track: practice, on the race set in Settings.
+      sessionType = null;
+    }
 
     var askMinutes = false;
-    if (type == RaceType.timeRace && !_minutesAsked && !replay) {
+    if (sessionType == RaceType.timeRace && !_minutesAsked && !replay) {
       _minutesAsked = true;
       askMinutes = true;
     }
@@ -52,19 +79,12 @@ class RaceSetupDetector {
       newCar = carCode;
     }
 
-    return RaceSetupUpdate(
-      config: changed ? config.copyWith(raceType: type) : null,
-      askMinutes: askMinutes,
-      newCar: newCar,
-    );
+    return RaceSetupUpdate(askMinutes: askMinutes, newCar: newCar);
   }
 }
 
 class RaceSetupUpdate {
-  const RaceSetupUpdate({this.config, this.askMinutes = false, this.newCar});
-
-  /// Race type as the game reports it, when it differs.
-  final AppConfig? config;
+  const RaceSetupUpdate({this.askMinutes = false, this.newCar});
 
   /// A timed race: ask how many minutes.
   final bool askMinutes;

@@ -118,7 +118,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   /// A timed race on the grid: the one question, how many minutes.
   void _onRaceMinutesNeeded() {
-    if (!widget.controller.raceMinutesNeeded.value || _minutesDialogOpen) {
+    final needed = widget.controller.raceMinutesNeeded;
+    if (!needed.value || _minutesDialogOpen) {
       return;
     }
     _minutesDialogOpen = true;
@@ -131,6 +132,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       final minutes = await RaceMinutesDialog.show(
         context,
         lastMinutes: controller.configService.config.targetRaceTime.inMinutes,
+        needed: needed,
       );
       _minutesDialogOpen = false;
       if (minutes != null) {
@@ -325,7 +327,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         return;
       }
 
-      final raceType = widget.config.raceType;
+      final raceType = widget.race.raceType;
       String message;
       if (raceType == RaceType.lapRace) {
         final remaining = widget.race.remainingLaps;
@@ -350,14 +352,19 @@ class _DashboardScreenState extends State<DashboardScreen> {
           currentLap: race.currentLapNumber,
           nextPitLap: race.nextPitLap,
           remainingStops: race.remainingStops,
+          consumptionTooHigh: race.consumptionTooHigh,
         ),
       );
+      // On the last lap the fuel reaches, BOX THIS LAP says it all.
+      final tooHigh =
+          race.consumptionTooHigh && race.nextPitLap > race.currentLapNumber;
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Center(
             child: Text(
-              message,
+              tooHigh ? '$message\nCONSUMPTION TOO HIGH' : message,
+              textAlign: TextAlign.center,
               style: const TextStyle(
                 fontFamily: UiConstants.valueFontFamily,
                 fontWeight: FontWeight.w900,
@@ -366,7 +373,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
               ),
             ),
           ),
-          backgroundColor: const Color(0xFF1E88E5), // Bauhaus Blue
+          backgroundColor: tooHigh
+              ? const Color(0xFFE63B2E) // Bauhaus Red
+              : const Color(0xFF1E88E5), // Bauhaus Blue
           duration: const Duration(seconds: 5),
           behavior: SnackBarBehavior.floating,
           margin: EdgeInsets.only(
@@ -532,6 +541,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                         const SizedBox(width: 5),
                                         Expanded(
                                           child: FuelStopBox(
+                                            plannedPitLap: widget.race.plannedPitLap,
                                             pitWindowStart:
                                               widget.race.predictedPitWindowStart,
                                             pitWindowEnd:

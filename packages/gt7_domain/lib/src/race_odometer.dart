@@ -69,6 +69,12 @@ class RaceOdometer {
     _currentLapHadPitStop = true;
   }
 
+  /// Marks the current lap as seen only in part: its metres say nothing about
+  /// the length of the track.
+  void markLapSeenInPart() {
+    _currentLapTrackedFromStart = false;
+  }
+
   void markRefuel() {
     _refuelMeters = _totalMeters;
     _currentLapHadPitStop = true;

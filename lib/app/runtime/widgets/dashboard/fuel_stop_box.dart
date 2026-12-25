@@ -13,6 +13,7 @@ class FuelStopBox extends StatelessWidget {
     required this.isInPitLane,
     required this.refuelTargetLitres,
     required this.finishesWithoutStopping,
+    this.plannedPitLap = -1,
   });
 
   final int pitWindowStart;
@@ -32,6 +33,21 @@ class FuelStopBox extends StatelessWidget {
   /// Decided by the strategy model, which compares range against the distance
   /// left, instead of being re-derived here from lap counts and stint times.
   final bool finishesWithoutStopping;
+
+  /// Next stop as the driver placed it, or -1. When the fuel does not reach
+  /// it both laps show: this one in red, the last one before running dry in
+  /// green.
+  final int plannedPitLap;
+
+  bool get _consumptionTooHigh =>
+      !(isInPitLane && currentLap > 1) &&
+      hasData &&
+      !_isPitLap &&
+      pitWindowEnd > 0 &&
+      plannedPitLap > pitWindowEnd;
+
+  static const plannedLapColor = Color(0xFFFF5252);
+  static const fuelLapColor = Color(0xFF69F0AE);
 
   bool get _isPitLap =>
       hasData && pitWindowEnd > 0 && currentLap == pitWindowEnd;
@@ -67,6 +83,8 @@ class FuelStopBox extends StatelessWidget {
   Widget build(BuildContext context) {
     final isPitLap = _isPitLap;
     final lapText = label;
+    TextSpan lapSpan(String text, Color color) =>
+        TextSpan(text: text, style: TextStyle(color: color));
     final double fontSize = hasData ? UiConstants.compactBigFontSize : UiConstants.smallFontSize;
 
     return Container(
@@ -98,8 +116,16 @@ class FuelStopBox extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 4.0),
               child: FittedBox(
                 fit: BoxFit.scaleDown,
-                child: Text(
-                  lapText,
+                child: Text.rich(
+                  _consumptionTooHigh
+                      ? TextSpan(
+                          children: [
+                            lapSpan('L $plannedPitLap', plannedLapColor),
+                            const TextSpan(text: '  '),
+                            lapSpan('L $pitWindowEnd', fuelLapColor),
+                          ],
+                        )
+                      : TextSpan(text: lapText),
                   style: TextStyle(
                     color: isPitLap ? Colors.black : Colors.white,
                     fontSize: fontSize,

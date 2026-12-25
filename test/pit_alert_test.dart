@@ -32,7 +32,11 @@ void main() {
     viewMode: DashboardViewMode.smartphone,
   );
 
-  RaceViewState race({required int lap, required bool inPit}) {
+  RaceViewState race({
+    required int lap,
+    required bool inPit,
+    int planned = -1,
+  }) {
     return RaceViewState(
       config: config,
       laps: const [],
@@ -42,6 +46,7 @@ void main() {
       averageLapTimeMs: 0,
       averageConsumptionPerLap: 0,
       nextPitLap: 5,
+      plannedPitLap: planned,
       predictedPitWindowStart: -1,
       remainingStops: 1,
       estimatedFuelToEnd: 0,
@@ -106,6 +111,30 @@ void main() {
     await tester.pump(const Duration(seconds: 6));
     await tester.pumpAndSettle();
   }
+
+  testWidgets('consumption too high: red banner and both laps', (tester) async {
+    tester.view.physicalSize = const Size(914, 411);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(dashboard(race(lap: 2, inPit: false, planned: 12)));
+    await tester.pumpWidget(dashboard(race(lap: 3, inPit: false, planned: 12)));
+    await tester.pump(const Duration(seconds: 2)); // lap banner delay
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('8 LAPS REMAINING\nCONSUMPTION TOO HIGH'), findsOneWidget);
+    expect(find.text('L 12  L 5'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await finish(tester);
+
+    // Fuel saved in the meantime: the next lap is announced as usual.
+    await tester.pumpWidget(dashboard(race(lap: 4, inPit: false, planned: 5)));
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('7 LAPS REMAINING'), findsOneWidget);
+    expect(find.text('L 4 - 5'), findsOneWidget);
+    await finish(tester);
+  });
 
   testWidgets('announces the pit lap when it starts on track', (tester) async {
     await reachLap5(tester, inPit: false);

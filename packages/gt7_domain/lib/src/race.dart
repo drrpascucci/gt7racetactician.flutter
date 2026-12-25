@@ -314,6 +314,18 @@ class Race {
     _invalidatePlan();
   }
 
+  /// Whether about a lap has gone into the consumption figure.
+  bool get _fuelMeasured => _fuel.measuredMeters >= trackLength * 0.9;
+
+  /// Picks the race up after a stretch without telemetry (STOP and START, the
+  /// app in the background): the metres run meanwhile were not seen, so
+  /// neither the consumption nor the lap length may be derived across it.
+  void resumeAfterGap(double fuel) {
+    _fuel.resumeAfterGap(odometerMeters: odometer.totalMeters, fuel: fuel);
+    odometer.markLapSeenInPart();
+    _invalidatePlan();
+  }
+
   /// Litres burned per metre over the moving window.
   double get fuelPerMeter => _fuel.fuelPerMeter;
 
@@ -404,9 +416,16 @@ class Race {
     // In the lane the stop is the one under way ("this lap"): latching it
     // would keep BOX on screen for the whole lap after leaving the box.
     final latched = _latchedPitLap;
+    // Nor can a consumption measured over the launch alone be held against the
+    // rest of lap 1.
     if (!isInPitLane &&
+        _fuelMeasured &&
         plan.nextPitLap > 0 &&
-        (key != _latchKey || latched == null || plan.nextPitLap < latched)) {
+        (key != _latchKey ||
+            latched == null ||
+            plan.nextPitLap < latched ||
+            // The driver's own stops follow the fuel both ways.
+            _manualStopLaps.isNotEmpty)) {
       _latchKey = key;
       _latchedPitLap = plan.nextPitLap;
     }
@@ -438,6 +457,7 @@ class Race {
       minFinalLap: minFinalLap,
       minFinalLapHolds: minFinalLapHolds,
       boxNow: isInPitLane,
+      fuelMeasured: _fuelMeasured,
       mandatoryStops: _manualStopLaps.isEmpty ? mandatoryStopsLeft : 0,
       manualStopLaps: _manualStopLaps,
       lastStopMeters: _lastStopRaceMeters,

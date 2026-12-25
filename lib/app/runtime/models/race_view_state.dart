@@ -33,11 +33,13 @@ class RaceViewState {
     this.raceFinishMeters = 0,
     this.raceLaps = 0,
     this.refuelTargetLitres = 0,
+    this.plannedPitLap = -1,
+    RaceType? raceType,
     this.isWet = false,
     this.averageLapDeltaMs = 0,
     this.currentLap,
     this.lastCompletedLap,
-  });
+  }) : _raceType = raceType;
 
   factory RaceViewState.initial(AppConfig config) {
     return RaceViewState(
@@ -160,6 +162,8 @@ class RaceViewState {
       isInPitLane: race.isInPitLane,
       suggestedFuel: plan.suggestedRefuelLitres,
       refuelTargetLitres: plan.refuelTargetLitres,
+      plannedPitLap: plan.plannedPitLap,
+      raceType: race.raceType,
       isWet: race.isWet,
       averageLapDeltaMs: averageLapDeltaMs,
       elapsedTime: elapsedTime,
@@ -167,6 +171,11 @@ class RaceViewState {
   }
 
   final AppConfig config;
+
+  /// Type of the race on track: what GT7 says, else the one in Settings.
+  RaceType get raceType => _raceType ?? config.raceType;
+  final RaceType? _raceType;
+
   final List<RaceLap> laps;
   final List<RaceStint> predictedStints;
   final RaceLap? currentLap;
@@ -191,6 +200,13 @@ class RaceViewState {
 
   /// Lap at the end of which the driver must pit, or -1 when unknown.
   final int nextPitLap;
+
+  /// Next stop as the driver placed it in Settings, or -1.
+  final int plannedPitLap;
+
+  /// The fuel does not reach the driver's next stop: [nextPitLap] is then the
+  /// last lap before running dry.
+  bool get consumptionTooHigh => nextPitLap > 0 && plannedPitLap > nextPitLap;
 
   /// Earliest lap the driver can pit and still finish on the remaining stops.
   final int predictedPitWindowStart;
