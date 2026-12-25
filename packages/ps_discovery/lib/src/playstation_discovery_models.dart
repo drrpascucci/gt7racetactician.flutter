@@ -180,3 +180,8 @@ class PlaystationDiscoveryOptions {
 
 const defaultPlaystationDiscoveryQuery =
     'SRCH * HTTP/1.1\ndevice-discovery-protocol-version:00030010';
+
+/// The PS4 answers on its own port, to an older protocol version.
+const ps4DiscoveryPort = 987;
+const ps4DiscoveryQuery =
+    'SRCH * HTTP/1.1\ndevice-discovery-protocol-version:00020020';

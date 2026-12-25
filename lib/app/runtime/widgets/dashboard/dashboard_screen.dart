@@ -7,6 +7,7 @@ import '../../ui_constants.dart';
 import '../../app_runtime_controller.dart';
 import '../../app_runtime_models.dart';
 import '../../../config/app_config.dart';
+import 'connection_warning_dialog.dart';
 import 'dashboard_status_bar.dart';
 import 'dashboard_toolbar.dart';
 import 'current_lap_box.dart';
@@ -86,18 +87,21 @@ class _DashboardScreenState extends State<DashboardScreen> {
     super.initState();
     widget.controller.finishedReport.addListener(_onFinishedReport);
     widget.controller.raceMinutesNeeded.addListener(_onRaceMinutesNeeded);
+    widget.controller.connectionWarning.addListener(_onConnectionWarning);
     if (!DashboardScreen.wetHintShown) {
       DashboardScreen.wetHintShown = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _showWetHint();
       });
     }
+    _onConnectionWarning();
   }
 
   @override
   void dispose() {
     widget.controller.finishedReport.removeListener(_onFinishedReport);
     widget.controller.raceMinutesNeeded.removeListener(_onRaceMinutesNeeded);
+    widget.controller.connectionWarning.removeListener(_onConnectionWarning);
     super.dispose();
   }
 
@@ -135,6 +139,35 @@ class _DashboardScreenState extends State<DashboardScreen> {
         controller.dismissRaceMinutes();
       }
     });
+  }
+
+  bool _connectionDialogOpen = false;
+
+  /// No PlayStation at the address in use: say so now, not mid-race.
+  void _onConnectionWarning() {
+    if (widget.controller.connectionWarning.value == null ||
+        _connectionDialogOpen) {
+      return;
+    }
+    _connectionDialogOpen = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      final controller = widget.controller;
+      // It may have answered in the meantime.
+      if (!mounted || controller.connectionWarning.value == null) {
+        _connectionDialogOpen = false;
+        return;
+      }
+      final navigator = Navigator.of(context);
+      final changeIp = await ConnectionWarningDialog.show(context, controller);
+      _connectionDialogOpen = false;
+      if (changeIp) {
+        // Settings may be open above the dashboard.
+        navigator.popUntil((route) => route.isFirst);
+        await controller.changePlaystation();
+      }
+    });
+    // The warning comes from the network, with no frame necessarily due.
+    WidgetsBinding.instance.ensureVisualUpdate();
   }
 
   void _showWetHint() {

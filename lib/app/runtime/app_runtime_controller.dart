@@ -24,6 +24,12 @@ abstract interface class DiscoveryGateway {
   Future<PlaystationDiscoveryResult> discover({
     PlaystationDiscoveryOptions options = const PlaystationDiscoveryOptions(),
   });
+
+  /// Looks for a console at [address] only.
+  Future<PlaystationDiscoveryResult> probe(
+    InternetAddress address, {
+    PlaystationDiscoveryOptions options = const PlaystationDiscoveryOptions(),
+  });
 }
 
 abstract interface class TelemetryGateway {
@@ -56,6 +62,14 @@ class PackageDiscoveryGateway implements DiscoveryGateway {
     PlaystationDiscoveryOptions options = const PlaystationDiscoveryOptions(),
   }) {
     return _service.discover(options: options);
+  }
+
+  @override
+  Future<PlaystationDiscoveryResult> probe(
+    InternetAddress address, {
+    PlaystationDiscoveryOptions options = const PlaystationDiscoveryOptions(),
+  }) {
+    return _service.probe(address, options: options);
   }
 }
 
@@ -107,6 +121,7 @@ class AppRuntimeController extends ChangeNotifier with WidgetsBindingObserver {
     this.heartbeatInterval = const Duration(seconds: 1),
     this.slowRefreshInterval = const Duration(milliseconds: 750),
     this.telemetryRefreshInterval = const Duration(milliseconds: 50),
+    this.firstPacketTimeout = const Duration(seconds: 5),
     AudioOutput? audioOutput,
     TrackCatalogRepository? trackRepository,
     ShortShiftStore? shortShiftStore,
@@ -249,6 +264,17 @@ class AppRuntimeController extends ChangeNotifier with WidgetsBindingObserver {
   final Duration heartbeatInterval;
   final Duration slowRefreshInterval;
   final Duration telemetryRefreshInterval;
+
+  /// How long after START to wait for data before looking for the console.
+  final Duration firstPacketTimeout;
+  Timer? _firstPacketTimer;
+  int _checkGeneration = 0;
+
+  /// Set when no console answers at the selected address: the dashboard warns
+  /// the driver. Back to null once one answers or data arrive.
+  final ValueNotifier<ConnectionWarning?> connectionWarning = ValueNotifier(
+    null,
+  );
 
   final ValueNotifier<TelemetryViewState> telemetryState;
   final ValueNotifier<RaceViewState> raceState;
@@ -441,6 +467,43 @@ class AppRuntimeController extends ChangeNotifier with WidgetsBindingObserver {
 
     _setConnectionState(_stoppedState());
     _emitTelemetryStateImmediately();
+    unawaited(checkPlaystation());
+  }
+
+  /// Asks the selected address whether a PlayStation is there, and warns when
+  /// none is. GT7 itself may still be in its menus and send no data: a console
+  /// that answers is enough.
+  Future<void> checkPlaystation() async {
+    final address = _playstationAddress;
+    if (_disposed || _replayMode || address == null) return;
+    final check = ++_checkGeneration;
+    final result = await _discoveryGateway.probe(
+      address,
+      options: discoveryOptions,
+    );
+    if (_disposed ||
+        check != _checkGeneration ||
+        _connectionState.phase == RuntimeConnectionPhase.live) {
+      return;
+    }
+    final standby = result.endpoint?.isStandby ?? false;
+    final found = result.isDiscovered && !standby;
+    if (_connectionState.phase == RuntimeConnectionPhase.connecting &&
+        _connectionState.noAnswer == found) {
+      _setConnectionState(_connectionState.copyWith(noAnswer: !found));
+    }
+    connectionWarning.value = found
+        ? null
+        : ConnectionWarning(address: address, isStandby: standby);
+  }
+
+  /// Drops a check under way and the warning: the address or the source of
+  /// the data is changing, or data arrived.
+  void _clearConnectionCheck() {
+    _checkGeneration++;
+    _firstPacketTimer?.cancel();
+    _firstPacketTimer = null;
+    if (!_disposed) connectionWarning.value = null;
   }
 
   void _handlePacket(Gt7TelemetryPacket packet) {
@@ -455,6 +518,7 @@ class AppRuntimeController extends ChangeNotifier with WidgetsBindingObserver {
     _currentGear = packet.currentGear;
 
     if (_connectionState.phase != RuntimeConnectionPhase.live) {
+      _clearConnectionCheck();
       final replaySpeedLabel = activeReplaySpeedMultiplier.toStringAsFixed(
         activeReplaySpeedMultiplier.truncateToDouble() ==
                 activeReplaySpeedMultiplier
@@ -506,6 +570,7 @@ class AppRuntimeController extends ChangeNotifier with WidgetsBindingObserver {
     _race.pitLaneTimeMs = config.pitLaneTime.inMilliseconds.toDouble();
     _race.fuelReserveLaps = config.fuelReservePercent / 100;
     _race.mandatoryStops = config.mandatoryStops;
+    _race.manualStopLaps = config.activeStopLaps;
     _applyTrack();
     // tankCapacity and currentFuelLevel are owned by RaceTelemetryProcessor and
     // Race.recordFuel, so the consumption window sees every reading once.
@@ -624,6 +689,7 @@ class AppRuntimeController extends ChangeNotifier with WidgetsBindingObserver {
     _telemetryRequested = false;
     _setConnectionState(_stoppedState(headline: 'Manual endpoint ready'));
     _emitTelemetryStateImmediately();
+    unawaited(checkPlaystation());
   }
 
   Future<void> clearManualPlaystation() async {
@@ -927,6 +993,7 @@ class AppRuntimeController extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   Future<void> _closeActiveTelemetry() async {
+    _clearConnectionCheck();
     await _stopRawLogging();
     await _telemetryGateway.close();
   }
@@ -1016,6 +1083,12 @@ class AppRuntimeController extends ChangeNotifier with WidgetsBindingObserver {
       if (!_isCurrentGeneration(generation)) {
         await _telemetryGateway.close();
         await _stopRawLogging();
+      } else if (_connectionState.phase == RuntimeConnectionPhase.connecting) {
+        _firstPacketTimer?.cancel();
+        _firstPacketTimer = Timer(
+          firstPacketTimeout,
+          () => unawaited(checkPlaystation()),
+        );
       }
     } catch (error) {
       await _stopRawLogging();
@@ -1160,6 +1233,7 @@ class AppRuntimeController extends ChangeNotifier with WidgetsBindingObserver {
     _race.pitLaneTimeMs = config.pitLaneTime.inMilliseconds.toDouble();
     _race.fuelReserveLaps = config.fuelReservePercent / 100;
     _race.mandatoryStops = config.mandatoryStops;
+    _race.manualStopLaps = config.activeStopLaps;
     _applyTrack();
   }
 
@@ -1242,6 +1316,8 @@ class AppRuntimeController extends ChangeNotifier with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     configService.removeListener(_handleConfigChanged);
     raceMinutesNeeded.dispose();
+    _firstPacketTimer?.cancel();
+    connectionWarning.dispose();
     _slowStateTimer?.cancel();
     _telemetryStateTimer?.cancel();
     final replayGateway = _replayTelemetryGateway;

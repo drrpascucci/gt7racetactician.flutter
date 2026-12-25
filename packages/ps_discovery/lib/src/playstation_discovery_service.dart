@@ -56,6 +56,36 @@ class PlaystationDiscoveryService {
     );
   }
 
+  /// Asks the console at [address] alone, without a broadcast: is there a
+  /// PlayStation there? PS5 and PS4 listen on different ports, both are tried.
+  Future<PlaystationDiscoveryResult> probe(
+    InternetAddress address, {
+    PlaystationDiscoveryOptions options = const PlaystationDiscoveryOptions(),
+  }) {
+    final completer = Completer<PlaystationDiscoveryResult>();
+    var pending = 2;
+    void ask(int port, String query) {
+      discover(
+        options: PlaystationDiscoveryOptions(
+          maxAttempts: options.maxAttempts,
+          attemptTimeout: options.attemptTimeout,
+          retryDelay: options.retryDelay,
+          broadcastAddress: address.address,
+          discoveryPort: port,
+          discoveryQuery: query,
+        ),
+      ).then((result) {
+        pending--;
+        if (completer.isCompleted) return;
+        if (result.isDiscovered || pending == 0) completer.complete(result);
+      });
+    }
+
+    ask(options.discoveryPort, options.discoveryQuery);
+    ask(ps4DiscoveryPort, ps4DiscoveryQuery);
+    return completer.future;
+  }
+
   Future<PlaystationDiscoveryResult> _discoverOnce({
     required PlaystationDiscoveryOptions options,
     required int attempts,
@@ -74,18 +104,23 @@ class PlaystationDiscoveryService {
           return;
         }
 
-        Datagram? datagram;
-        while ((datagram = activeSocket.receive()) != null) {
-          final endpoint = PlaystationDiscoveryEndpoint.tryParse(
-            datagram!.data,
-            datagram.address,
-          );
-          if (endpoint != null) {
-            completer.complete(endpoint);
-            return;
+        try {
+          Datagram? datagram;
+          while ((datagram = activeSocket.receive()) != null) {
+            final endpoint = PlaystationDiscoveryEndpoint.tryParse(
+              datagram!.data,
+              datagram.address,
+            );
+            if (endpoint != null) {
+              completer.complete(endpoint);
+              return;
+            }
           }
+        } on SocketException {
+          // "Port unreachable" from a host that is not a PlayStation: the
+          // same as no answer.
         }
-      });
+      }, onError: (Object _) {});
 
       final sentBytes = activeSocket.send(
         options.discoveryQueryBytes,

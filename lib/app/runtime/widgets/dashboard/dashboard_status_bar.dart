@@ -19,7 +19,8 @@ class DashboardStatusBar extends StatelessWidget {
     final phase = connection.phase;
     final statusText = switch (phase) {
       RuntimeConnectionPhase.live => 'Live',
-      RuntimeConnectionPhase.connecting => 'Connecting',
+      RuntimeConnectionPhase.connecting =>
+        connection.noAnswer ? 'No PlayStation' : 'Connecting',
       RuntimeConnectionPhase.error => 'Error',
       RuntimeConnectionPhase.stopped => 'Stopped',
       RuntimeConnectionPhase.paused => 'Paused',
@@ -53,7 +54,12 @@ class DashboardStatusBar extends StatelessWidget {
                   TextSpan(
                     text: statusText,
                     style: TextStyle(
-                      color: connectionColor(context, phase),
+                      color: connectionColor(
+                        context,
+                        connection.noAnswer
+                            ? RuntimeConnectionPhase.error
+                            : phase,
+                      ),
                       fontWeight: FontWeight.bold,
                     ),
                   ),

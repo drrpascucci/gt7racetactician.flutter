@@ -73,7 +73,8 @@ class AppTourScreen extends StatefulWidget {
       lines: [
         'Phone and PlayStation on the same network.',
         'Enter the PlayStation IP or tap SEARCH PS, then LET\'S RACE.',
-        'On the dashboard press START: the data arrive as soon as you drive.',
+        'On the dashboard press START: the data arrive as soon as you drive. '
+            'If no PlayStation answers at that IP, the app tells you.',
       ],
     ),
     const TourPage(
@@ -85,6 +86,7 @@ class AppTourScreen extends StatefulWidget {
         'The short shift is remembered for each car.',
         'Optional, in SETTINGS → Race: the track (its official length gives '
             'a strategy already on lap 1), mandatory stops, fuel reserve.',
+        'Pit strategy: AUTOMATIC, or MY LAPS to choose the stop laps yourself.',
         'Press APPLY to keep the changes.',
       ],
     ),
@@ -162,7 +164,7 @@ class AppTourScreen extends StatefulWidget {
       icon: Icons.record_voice_over,
       lines: [
         'VOICE RADIO: at every lap the laps or minutes remaining and the next '
-            'pit; BOX THIS LAP on the pit lap; GO, GO when the refuel is done.',
+            'pit; BOX THIS LAP on the pit lap; GO! GO! GO! when the refuel is done.',
         'BEEPS: the same calls as beeps, no voice.',
         'In both, a short beep at the short shift. The two buttons next to '
             'LAPS | DELTA switch voice or beeps; tap again for silence.',

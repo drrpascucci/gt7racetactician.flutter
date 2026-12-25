@@ -104,6 +104,12 @@ class DashboardToolbar extends StatelessWidget {
         'STOP',
         const Color(0xFFFF4444),
       ),
+      // Nobody answers: the driver must be able to stop and change address.
+      RuntimeConnectionPhase.connecting when connection.noAnswer => (
+        const Color(0xFF333333),
+        'STOP',
+        const Color(0xFFFF4444),
+      ),
       RuntimeConnectionPhase.connecting => (
         const Color(0xFFCC8800),
         'CONNECTING',

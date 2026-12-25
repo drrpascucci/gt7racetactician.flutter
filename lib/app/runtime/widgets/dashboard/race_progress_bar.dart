@@ -196,7 +196,10 @@ class RaceProgressBar extends StatelessWidget {
     );
 
     final label = Text(
-      'P ${stop.fuelAfterRefuelLitres.ceil()}L',
+      // No litres when the race burns no fuel: a stop for tyres only.
+      stop.fuelAfterRefuelLitres > 0
+          ? 'P ${stop.fuelAfterRefuelLitres.ceil()}L'
+          : 'P',
       key: Key('race-progress-stop-${stop.stopNumber}'),
       maxLines: 1,
       softWrap: false,

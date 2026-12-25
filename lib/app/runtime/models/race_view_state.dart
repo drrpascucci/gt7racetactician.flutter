@@ -242,7 +242,10 @@ class RaceViewState {
   /// [StintPlan.refuelTargetLitres]); 0 while unknown.
   final double refuelTargetLitres;
 
-  bool get hasStrategyData => trackLength > 0 && averageConsumptionPerLap > 0;
+  /// Whether there is a strategy to show. A stop lap picked by the driver is
+  /// there before any fuel figure.
+  bool get hasStrategyData =>
+      nextPitLap > 0 || (trackLength > 0 && averageConsumptionPerLap > 0);
 
   Duration get remainingTime {
     final remaining = config.targetRaceTime - elapsedTime;

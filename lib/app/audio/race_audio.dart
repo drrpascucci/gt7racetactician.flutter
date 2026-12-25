@@ -59,7 +59,8 @@ class RaceAudioCoach {
 
   bool _shiftArmed = true;
   DateTime? _lastShiftBeep;
-  double? _lastFuel;
+  /// Lowest fuel seen since the car entered the lane.
+  double? _laneLowestFuel;
   bool _refuelling = false;
   bool _goCalled = false;
 
@@ -77,7 +78,7 @@ class RaceAudioCoach {
 
   static String nextPitPhrase(int lap) => 'Next pit at lap $lap';
   static const boxPhrase = 'Box this lap';
-  static const goPhrase = 'Go, go!';
+  static const goPhrase = 'Go! Go! Go!';
 
   /// The call at the start of a lap: laps (or minutes) left, then the next
   /// pit lap when there is one still to come. The pit lap itself has its own
@@ -171,15 +172,18 @@ class RaceAudioCoach {
     double fuelCapacity,
     double refuelTargetLitres,
   ) {
-    final previous = _lastFuel;
-    _lastFuel = fuel;
     if (!inPitLane) {
+      _laneLowestFuel = null;
       _refuelling = false;
       _goCalled = false;
       return;
     }
-    // Fuel only rises while refuelling.
-    if (previous != null && fuel > previous + 0.05) _refuelling = true;
+    // Fuel only rises while refuelling. Measured from the lowest reading, not
+    // from the last one: with the updates 50 ms apart a slow refuel (1 l/s or
+    // less) moves too little between two of them to be noticed.
+    final lowest = _laneLowestFuel;
+    _laneLowestFuel = lowest == null || fuel < lowest ? fuel : lowest;
+    if (lowest != null && fuel > lowest + 0.05) _refuelling = true;
     if (!_refuelling || _goCalled || refuelTargetLitres <= 0) return;
     final target = fuelCapacity > 0 && refuelTargetLitres > fuelCapacity
         ? fuelCapacity

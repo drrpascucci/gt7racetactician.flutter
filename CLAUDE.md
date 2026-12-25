@@ -135,6 +135,20 @@ riserva. `Race.pitStopsMade` conta gli ingressi in corsia box dopo il via
 in corso è ancora da pianificare. Nelle gare a tempo le soste obbligatorie
 tolgono il loro tempo.
 
+**Soste scelte dal pilota** (**Settings → Race → Pit strategy**, AUTOMATIC o
+MY LAPS; `AppConfig.pitStrategy`, `manualStopLaps`, in vigore
+`activeStopLaps`): servono per mescole obbligatorie e usura gomme, che la
+telemetria non riporta. `StintPlanner._manualPitStops` mette le soste a fine
+dei giri scelti e sostituisce le soste obbligatorie; ogni sosta carica fino
+alla successiva più la riserva. Il carburante ha l'ultima parola: se non
+basta, la sosta viene anticipata; se cadrebbe prima di metà strada dalla
+precedente è una sosta in più e quella scelta resta. La stessa regola di metà
+strada decide se una sosta fatta in anticipo vale come quella programmata. Un
+giro scelto e passato senza fermarsi decade. Finite le soste scelte, decide
+il carburante. Funziona anche senza consumo (gare con consumo a zero: `P`
+sulla barra, senza litri) e nel giro 1 su pista sconosciuta. L'elenco vuoto
+vale come AUTOMATIC. L'impostazione resta per le gare successive.
+
 STOPS REMAINING è il numero di soste del piano (`StintPlan.pitStops`), cioè
 le stesse disegnate sulla barra.
 
@@ -175,6 +189,17 @@ Il pilota vuole partire: l'app ricava dalla telemetria tutto ciò che può.
   `<pista>_<giri>L|<minuti>min_<data>.gt7log` (`sessionName`). Provati e
   scartati: riconoscimento automatico dalla linea del traguardo e download
   periodico dell'elenco (complessità senza guadagno di tempo per il pilota).
+
+## Controllo della PlayStation
+
+Un IP sbagliato va segnalato prima della gara. `checkPlaystation()` nel
+controller interroga solo quell'indirizzo (`PlaystationDiscoveryService.probe`:
+porta 9302 per PS5, 987 per PS4) quando si sceglie l'IP e, dopo START, se in 5 s
+non arrivano dati (`firstPacketTimeout`). Se nessuno risponde, o la console è in
+standby, `connectionWarning` apre `ConnectionWarningDialog` (CHANGE IP, RETRY,
+CONTINUE); si chiude da solo appena la console risponde o arrivano dati. Nella
+barra di stato compare "No PlayStation" e il tasto diventa STOP. Se la console
+risponde ma GT7 è nei menu non si avvisa.
 
 ## Gare a tempo
 
@@ -296,6 +321,8 @@ viene da `android/app/google-services.json`.
 - **Pubblicare distribuisce la build: farlo solo su richiesta dell'utente.**
 - Prima di una nuova build alzare il build number in `pubspec.yaml` (`+2`,
   `+3`…): con lo stesso numero sul telefono le release non si distinguono.
+  Versione e build vanno allineati anche in `lib/main.dart` (`packageInfo`):
+  sono quelli mostrati nella barra di stato.
 - La release è firmata con la chiave debug (`android/app/build.gradle.kts`):
   un APK firmato altrove non si installa sopra.
 - Requisiti, già installati su questo PC: Node.js LTS (winget) e
@@ -354,8 +381,10 @@ controller usa `SilentAudioOutput`.
   `N minutes remaining`, poi `Next pit at lap N` se c'è una sosta più avanti.
   Ultimo giro: `Final lap`. Solo voce: i beep non dicono numeri.
 - **BOX THIS LAP**: voce o tre beep, con il banner.
-- **Go, go!**: ai box, quando il carburante, salito durante il rifornimento,
-  arriva a `refuelTargetLitres` (o al pieno se il target lo supera).
+- **Go! Go! Go!**: ai box, quando il carburante, salito durante il
+  rifornimento, arriva a `refuelTargetLitres` (o al pieno se il target lo
+  supera). La salita si misura dal minimo visto in corsia, non dall'ultima
+  lettura: con rifornimenti lenti (~1 L/s) la chiamata non partiva mai.
 - **Controllo della voce** (`lib/app/audio/voice_check.dart`): con la voce
   attiva, al primo avvio dopo il tour, a ogni avvio e quando si accende la
   voce (tasto o APPLY in Settings) si chiede alla sintesi vocale se ha un

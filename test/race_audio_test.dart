@@ -130,6 +130,14 @@ void main() {
       expect(output.spoken, [RaceAudioCoach.goPhrase, RaceAudioCoach.goPhrase]);
     });
 
+    test('a slow refuel is noticed too', () {
+      // 1 l/s read every 50 ms: 0.05 l from one update to the next.
+      for (var fuel = 10.0; fuel <= 20.0; fuel += 0.05) {
+        drive(pit: true, fuel: fuel, target: 20);
+      }
+      expect(output.spoken, ['Go! Go! Go!']);
+    });
+
     test('no go go while just standing in the pit lane', () {
       drive(pit: true, fuel: 60, target: 50);
       drive(pit: true, fuel: 60, target: 50);

@@ -14,6 +14,15 @@ enum AudioMode {
   voice,
 }
 
+/// Who decides the laps of the pit stops.
+enum PitStrategy {
+  /// The app, from fuel use and mandatory stops.
+  automatic,
+
+  /// The driver, who picks the laps before the race.
+  manual,
+}
+
 class AppConfig {
   const AppConfig({
     required this.trackName,
@@ -31,6 +40,8 @@ class AppConfig {
     this.fuelReservePercent = defaultFuelReservePercent,
     this.audioMode = AudioMode.voice,
     this.mandatoryStops = 0,
+    this.pitStrategy = PitStrategy.automatic,
+    this.manualStopLaps = const <int>[],
     this.trackId,
     this.manualPlaystationIp,
   });
@@ -55,6 +66,8 @@ class AppConfig {
       fuelReservePercent = defaultFuelReservePercent,
       audioMode = AudioMode.voice,
       mandatoryStops = 0,
+      pitStrategy = PitStrategy.automatic,
+      manualStopLaps = const <int>[],
       trackId = null,
       manualPlaystationIp = null;
 
@@ -87,6 +100,28 @@ class AppConfig {
   final int mandatoryStops;
   static const int maxMandatoryStops = 10;
 
+  final PitStrategy pitStrategy;
+
+  /// Laps at the end of which the driver wants to stop, in order. Kept when
+  /// the strategy goes back to automatic; see [activeStopLaps].
+  final List<int> manualStopLaps;
+
+  /// The stop laps in force: none with the automatic strategy.
+  List<int> get activeStopLaps => pitStrategy == PitStrategy.manual
+      ? manualStopLaps
+      : const <int>[];
+
+  /// Lap numbers in [text], whatever separates them, sorted, no repeats.
+  static List<int> parseStopLaps(String text) {
+    final laps = RegExp(r'\d+')
+        .allMatches(text)
+        .map((match) => int.tryParse(match[0]!) ?? 0)
+        .where((lap) => lap > 0)
+        .toSet()
+        .toList();
+    return List<int>.unmodifiable(laps..sort());
+  }
+
   /// Track picked in Settings or recognised from the start line: GT7 course
   /// id from the track list, null when unknown.
   final int? trackId;
@@ -118,6 +153,8 @@ class AppConfig {
     int? fuelReservePercent,
     AudioMode? audioMode,
     int? mandatoryStops,
+    PitStrategy? pitStrategy,
+    List<int>? manualStopLaps,
     int? trackId,
     bool clearTrackId = false,
     String? manualPlaystationIp,
@@ -140,6 +177,8 @@ class AppConfig {
       fuelReservePercent: fuelReservePercent ?? this.fuelReservePercent,
       audioMode: audioMode ?? this.audioMode,
       mandatoryStops: mandatoryStops ?? this.mandatoryStops,
+      pitStrategy: pitStrategy ?? this.pitStrategy,
+      manualStopLaps: manualStopLaps ?? this.manualStopLaps,
       trackId: clearTrackId ? null : trackId ?? this.trackId,
       manualPlaystationIp: clearManualPlaystationIp
           ? null
@@ -164,6 +203,8 @@ class AppConfig {
       'fuelReservePercent': fuelReservePercent,
       'audioMode': audioMode.name,
       'mandatoryStops': mandatoryStops,
+      'pitStrategy': pitStrategy.name,
+      'manualStopLaps': manualStopLaps,
       'trackId': trackId,
       'manualPlaystationIp': normalizedManualPlaystationIp,
     };
@@ -231,6 +272,14 @@ class AppConfig {
         defaults.mandatoryStops,
         minimum: 0,
       ).clamp(0, maxMandatoryStops),
+      pitStrategy: PitStrategy.values.firstWhere(
+        (v) => v.name == json['pitStrategy'],
+        orElse: () => defaults.pitStrategy,
+      ),
+      manualStopLaps: switch (json['manualStopLaps']) {
+        final List<Object?> laps => parseStopLaps(laps.join(' ')),
+        _ => defaults.manualStopLaps,
+      },
       trackId: switch (json['trackId']) {
         final int id => id,
         final num id => id.toInt(),

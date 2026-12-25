@@ -76,6 +76,22 @@ class Race {
     _invalidatePlan();
   }
 
+  List<int> _manualStopLaps = const <int>[];
+
+  /// Laps at the end of which the driver decided to stop, whatever the fuel
+  /// says; empty for the automatic strategy. With laps given the
+  /// [mandatoryStops] do not apply: the driver's plan already covers them.
+  List<int> get manualStopLaps => _manualStopLaps;
+  set manualStopLaps(List<int> value) {
+    final laps = value.where((lap) => lap > 0).toSet().toList()..sort();
+    if (laps.join(',') == _manualStopLaps.join(',')) return;
+    _manualStopLaps = List<int>.unmodifiable(laps);
+    // The stop held for this lap belongs to the plan just replaced.
+    _latchedPitLap = null;
+    _latchKey = null;
+    _invalidatePlan();
+  }
+
   /// Visits to the pit lane since the start, the one under way included.
   int pitStopsMade = 0;
 
@@ -422,7 +438,8 @@ class Race {
       minFinalLap: minFinalLap,
       minFinalLapHolds: minFinalLapHolds,
       boxNow: isInPitLane,
-      mandatoryStops: mandatoryStopsLeft,
+      mandatoryStops: _manualStopLaps.isEmpty ? mandatoryStopsLeft : 0,
+      manualStopLaps: _manualStopLaps,
       lastStopMeters: _lastStopRaceMeters,
     );
   }

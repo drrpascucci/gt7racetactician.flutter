@@ -281,6 +281,7 @@ void main() {
         final telemetry = FakeTelemetryGateway();
         final controller = AppRuntimeController(
           configService: configService,
+          discoveryGateway: FakeDiscoveryGateway(),
           telemetryGateway: telemetry,
           slowRefreshInterval: const Duration(milliseconds: 5),
           telemetryRefreshInterval: const Duration(milliseconds: 80),
@@ -385,6 +386,29 @@ class FakeDiscoveryGateway implements DiscoveryGateway {
 
   final PlaystationDiscoveryResult result;
   int calls = 0;
+
+  /// Answer to [probe]: by default a console is there.
+  PlaystationDiscoveryResult probeResult = PlaystationDiscoveryResult.discovered(
+    endpoint: PlaystationDiscoveryEndpoint(
+      address: InternetAddress('192.168.0.42'),
+      consoleType: PlaystationConsoleType.ps5,
+      rawHostType: 'PS5',
+      responseCode: 200,
+      isStandby: false,
+    ),
+    attempts: 1,
+    elapsed: Duration.zero,
+  );
+  final probed = <String>[];
+
+  @override
+  Future<PlaystationDiscoveryResult> probe(
+    InternetAddress address, {
+    PlaystationDiscoveryOptions options = const PlaystationDiscoveryOptions(),
+  }) async {
+    probed.add(address.address);
+    return probeResult;
+  }
 
   @override
   Future<PlaystationDiscoveryResult> discover({
