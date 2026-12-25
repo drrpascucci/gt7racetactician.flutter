@@ -86,7 +86,8 @@ class AppTourScreen extends StatefulWidget {
         'The short shift is remembered for each car.',
         'Optional, in SETTINGS → Race: the track (its official length gives '
             'a strategy already on lap 1), mandatory stops, fuel reserve.',
-        'Pit strategy: AUTOMATIC, or MY LAPS to choose the stop laps yourself.',
+        'Pit strategy: AUTOMATIC, or MY LAPS to place the stops yourself: add '
+            'them on the race bar and drag each one to its lap.',
         'Press APPLY to keep the changes.',
       ],
     ),

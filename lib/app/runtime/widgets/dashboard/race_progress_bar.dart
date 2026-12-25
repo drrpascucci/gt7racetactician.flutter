@@ -20,12 +20,17 @@ class RaceProgressBar extends StatelessWidget {
     required this.trackLength,
     required this.pitStops,
     this.wet = false,
+    this.planning = false,
+    this.selectedStop,
   });
 
   /// Thickness across the main axis: height when horizontal, width when
   /// vertical.
   static const double horizontalThickness = 46;
   static const double verticalThickness = 88;
+
+  /// Height when [planning], with the lap numbers under the line.
+  static const double planningThickness = 64;
 
   final Axis axis;
   final double traveledMeters;
@@ -36,6 +41,31 @@ class RaceProgressBar extends StatelessWidget {
   /// Wet race: the bar turns light blue, the one cue the driver needs that
   /// the wet lap-time targets are in use.
   final bool wet;
+
+  /// Before the race, while the driver places the stops (horizontal only):
+  /// each one is a grip numbered P1, P2..., as the litres are not known yet,
+  /// and the laps are written under the line.
+  final bool planning;
+
+  /// When [planning], number of the stop being edited.
+  final int? selectedStop;
+
+  /// Main-axis position of [fraction] of the race on a bar [length] long,
+  /// border included.
+  static double positionOf(double fraction, double length) =>
+      _border + _edgePad + fraction * _usable(length);
+
+  /// The other way round: fraction of the race at [position].
+  static double fractionAt(double position, double length) {
+    final usable = _usable(length);
+    if (usable <= 0) return 0;
+    return ((position - _border - _edgePad) / usable).clamp(0.0, 1.0);
+  }
+
+  static double _usable(double length) =>
+      math.max(0.0, length - 2 * (_border + _edgePad));
+
+  static const double _border = 1;
 
   static const dryBackground = Color(0xFF1A1A1A);
 
@@ -70,7 +100,7 @@ class RaceProgressBar extends StatelessWidget {
       decoration: BoxDecoration(
         color: wet ? wetBackground : dryBackground,
         borderRadius: BorderRadius.circular(5),
-        border: Border.all(color: const Color(0xFF545454), width: 1),
+        border: Border.all(color: const Color(0xFF545454), width: _border),
       ),
       child: LayoutBuilder(
         builder: (context, constraints) {
@@ -85,7 +115,11 @@ class RaceProgressBar extends StatelessWidget {
 
           // The line sits low (or to the left) to leave room for the stop
           // labels, the figure the driver most needs to read.
-          final lineCross = _horizontal ? cross * 0.72 : 18.0;
+          final lineCross = planning
+              ? cross - 28
+              : _horizontal
+              ? cross * 0.72
+              : 18.0;
           final carFraction = _fraction(traveledMeters);
 
           final children = <Widget>[
@@ -106,6 +140,7 @@ class RaceProgressBar extends StatelessWidget {
               thickness: 4,
             ),
             if (hasDistance) ..._lapTicks(along, lineCross),
+            if (planning) ..._lapScale(along, lineCross, usable),
             _flag(along(1), lineCross),
             for (final stop in pitStops)
               ..._stopMarker(stop, along(_fraction(stop.raceMeters)), lineCross),
@@ -174,6 +209,57 @@ class RaceProgressBar extends StatelessWidget {
     }
   }
 
+  /// Room a lap number takes under the line.
+  static const double _lapNumberWidth = 26;
+
+  /// Lap numbers under the line: all of them, or every 2, 5, 10... when they
+  /// do not fit. The laps of the stops, and the last one, are always there.
+  Iterable<Widget> _lapScale(
+    double Function(double) along,
+    double lineCross,
+    double usable,
+  ) sync* {
+    final laps = (finishMeters / trackLength).round();
+    if (laps < 1) return;
+    final lapWidth = usable / laps;
+    final step = const [1, 2, 5, 10, 20, 50, 100].firstWhere(
+      (step) => step * lapWidth >= _lapNumberWidth,
+      orElse: () => 200,
+    );
+    final stopLaps = {for (final stop in pitStops) stop.lap};
+    final always = {...stopLaps, laps};
+    for (var lap = 1; lap <= laps; lap++) {
+      final isStop = stopLaps.contains(lap);
+      if (!always.contains(lap) &&
+          (lap % step != 0 ||
+              always.any(
+                (other) => (other - lap).abs() * lapWidth < _lapNumberWidth,
+              ))) {
+        continue;
+      }
+      yield Positioned(
+        left: along(lap / laps) - _lapNumberWidth / 2,
+        width: _lapNumberWidth,
+        top: lineCross + 12,
+        child: Text(
+          '$lap',
+          key: Key('race-progress-lap-$lap'),
+          textAlign: TextAlign.center,
+          maxLines: 1,
+          softWrap: false,
+          overflow: TextOverflow.visible,
+          style: TextStyle(
+            color: isStop ? _stopColor : Colors.white70,
+            fontSize: 13,
+            fontWeight: isStop ? FontWeight.bold : FontWeight.normal,
+            fontFamily: UiConstants.valueFontFamily,
+            height: 1,
+          ),
+        ),
+      );
+    }
+  }
+
   Widget _flag(double pos, double lineCross) {
     return _centred(
       mainPos: pos,
@@ -188,23 +274,41 @@ class RaceProgressBar extends StatelessWidget {
     double pos,
     double lineCross,
   ) sync* {
+    final selected = planning && stop.stopNumber == selectedStop;
     yield _centred(
       mainPos: pos,
       crossPos: lineCross,
-      size: _horizontal ? const Size(3, 14) : const Size(14, 3),
-      child: const ColoredBox(color: _stopColor),
+      size: planning
+          ? const Size.square(20)
+          : _horizontal
+          ? const Size(3, 14)
+          : const Size(14, 3),
+      child: planning
+          ? DecoratedBox(
+              decoration: BoxDecoration(
+                color: _stopColor,
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: selected ? Colors.white : dryBackground,
+                  width: 3,
+                ),
+              ),
+            )
+          : const ColoredBox(color: _stopColor),
     );
 
     final label = Text(
       // No litres when the race burns no fuel: a stop for tyres only.
-      stop.fuelAfterRefuelLitres > 0
+      planning
+          ? 'P${stop.stopNumber}'
+          : stop.fuelAfterRefuelLitres > 0
           ? 'P ${stop.fuelAfterRefuelLitres.ceil()}L'
           : 'P',
       key: Key('race-progress-stop-${stop.stopNumber}'),
       maxLines: 1,
       softWrap: false,
       style: TextStyle(
-        color: _stopColor,
+        color: selected ? Colors.white : _stopColor,
         fontSize: _horizontal ? 19 : 17,
         fontWeight: FontWeight.bold,
         fontFamily: UiConstants.valueFontFamily,

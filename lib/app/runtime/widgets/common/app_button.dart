@@ -10,6 +10,7 @@ class AppButton extends StatelessWidget {
     this.borderColor = const Color(0xFF555555),
     this.compact = false,
     this.buttonIcon,
+    this.disabledForegroundColor,
   });
 
   final String label;
@@ -19,6 +20,9 @@ class AppButton extends StatelessWidget {
   final Color borderColor;
   final bool compact;
   final IconData? buttonIcon;
+
+  /// Label colour when disabled; the theme's when null.
+  final Color? disabledForegroundColor;
 
   Widget getButtonChild() {
     if (buttonIcon == null) return Text(label);
@@ -32,6 +36,7 @@ class AppButton extends StatelessWidget {
       style: ElevatedButton.styleFrom(
         backgroundColor: backgroundColor,
         foregroundColor: foregroundColor,
+        disabledForegroundColor: disabledForegroundColor,
         padding: EdgeInsets.symmetric(
           horizontal: compact ? 8 : 12,
           vertical: compact ? 4 : 8,

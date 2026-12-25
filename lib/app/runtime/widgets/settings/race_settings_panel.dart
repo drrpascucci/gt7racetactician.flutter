@@ -1,10 +1,14 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:gt7_design_system/gt7_design_system.dart';
 import 'package:gt7_domain/gt7_domain.dart';
 
 import '../../../config/app_config.dart';
+import '../../../config/stop_laps.dart';
 import '../../../tracks/track_catalog.dart';
+import '../dashboard/race_progress_bar.dart';
 import '../runtime_ui_utils.dart';
+import 'pit_stops_dialog.dart';
 
 class RaceSettingsPanel extends StatefulWidget {
   const RaceSettingsPanel({
@@ -38,7 +42,10 @@ class RaceSettingsPanelState extends State<RaceSettingsPanel> {
   late final TextEditingController _minutesController;
   late final TextEditingController _pitLaneController;
   late final TextEditingController _mandatoryStopsController;
-  late final TextEditingController _stopLapsController;
+  late List<int> _stopLaps;
+
+  /// Race length [_stopLaps] were placed on.
+  late int _stopLapsRaceLaps;
   late PitStrategy _pitStrategy;
   late double _shiftPercentage;
   late double _fuelReservePercent;
@@ -64,9 +71,8 @@ class RaceSettingsPanelState extends State<RaceSettingsPanel> {
       text: '${config.mandatoryStops}',
     );
     _pitStrategy = config.pitStrategy;
-    _stopLapsController = TextEditingController(
-      text: config.manualStopLaps.join(', '),
-    );
+    _stopLaps = config.manualStopLaps;
+    _stopLapsRaceLaps = config.targetLaps;
     _shiftPercentage = config.shiftPercentage.toDouble().clamp(80.0, 100.0);
     _fuelReservePercent = _clampReserve(config.fuelReservePercent);
     _raceType = config.raceType;
@@ -100,9 +106,9 @@ class RaceSettingsPanelState extends State<RaceSettingsPanel> {
       if (config.pitStrategy != oldConfig.pitStrategy) {
         _pitStrategy = config.pitStrategy;
       }
-      final stopLaps = config.manualStopLaps.join(', ');
-      if (stopLaps != oldConfig.manualStopLaps.join(', ')) {
-        _stopLapsController.text = stopLaps;
+      if (!listEquals(config.manualStopLaps, oldConfig.manualStopLaps)) {
+        _stopLaps = config.manualStopLaps;
+        _stopLapsRaceLaps = config.targetLaps;
       }
       // Only resync slider when persisted value actually changed (not during drag)
       if (config.shiftPercentage != oldConfig.shiftPercentage) {
@@ -136,7 +142,6 @@ class RaceSettingsPanelState extends State<RaceSettingsPanel> {
     _minutesController.dispose();
     _pitLaneController.dispose();
     _mandatoryStopsController.dispose();
-    _stopLapsController.dispose();
     super.dispose();
   }
 
@@ -393,8 +398,11 @@ class RaceSettingsPanelState extends State<RaceSettingsPanel> {
   );
 
   Widget _lapsField() => TextField(
+    key: const Key('race-laps'),
     controller: _lapsController,
     keyboardType: TextInputType.number,
+    // The stops are shown on this many laps.
+    onChanged: (_) => setState(() {}),
     decoration: InputDecoration(
       labelText: _raceType == RaceType.timeRace ? 'Target laps' : 'Total laps',
     ),
@@ -417,17 +425,37 @@ class RaceSettingsPanelState extends State<RaceSettingsPanel> {
 
   bool get _manualStops => _pitStrategy == PitStrategy.manual;
 
-  /// Who decides the stops: the app, or the driver by lap number (compounds
+  /// Race length declared by the driver, as typed.
+  int get _raceLaps =>
+      _readInt(_lapsController.text, widget.initialConfig.targetLaps, minimum: 1);
+
+  /// The stops as they stand on the declared race length: evenly spaced ones
+  /// follow it, the others change only when they no longer fit. Never fewer
+  /// than the mandatory stops.
+  List<int> get _fittedStopLaps => fitStopLaps(
+    isEvenlySpaced(_stopLaps, _stopLapsRaceLaps)
+        ? evenStopLaps(_raceLaps, _stopLaps.length)
+        : _stopLaps,
+    _raceLaps,
+    atLeast: _mandatoryStops,
+  );
+
+  int get _mandatoryStops => _readInt(
+    _mandatoryStopsController.text,
+    widget.initialConfig.mandatoryStops,
+    minimum: 0,
+  ).clamp(0, AppConfig.maxMandatoryStops);
+
+  /// Who decides the stops: the app, or the driver on the race bar (compounds
   /// to use, tyre wear: nothing the telemetry tells).
   Widget _pitStrategySetting({required bool wide}) {
-    final laps = AppConfig.parseStopLaps(_stopLapsController.text);
+    final laps = _fittedStopLaps;
     final help = !_manualStops
         ? 'Stops worked out from fuel use and mandatory stops.'
         : laps.isEmpty
-        ? 'Type the laps to stop on, like 5, 12. Until then the strategy '
-              'stays automatic.'
-        : 'Stop at the end of lap ${laps.join(', ')}. A stop comes earlier '
-              'only if the fuel does not last.';
+        ? 'No stops placed: the strategy stays automatic.'
+        : 'Tap the bar to change the stops. One comes earlier only if the '
+              'fuel does not last.';
     final selector = _pitStrategySelector();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -437,11 +465,11 @@ class RaceSettingsPanelState extends State<RaceSettingsPanel> {
         if (!_manualStops)
           selector
         else if (wide)
-          _row([(flex: 1, child: selector), (flex: 1, child: _stopLapsField())])
+          _row([(flex: 2, child: selector), (flex: 3, child: _stopsPreview())])
         else ...[
           selector,
           const SizedBox(height: Gt7Spacing.md),
-          _stopLapsField(),
+          _stopsPreview(),
         ],
         const SizedBox(height: Gt7Spacing.xs),
         Text(
@@ -453,6 +481,37 @@ class RaceSettingsPanelState extends State<RaceSettingsPanel> {
         ),
       ],
     );
+  }
+
+  /// The race bar as it will show during the race; a tap edits the stops.
+  Widget _stopsPreview() => InkWell(
+    key: const Key('stops-preview'),
+    onTap: _editStops,
+    child: SizedBox(
+      height: RaceProgressBar.planningThickness,
+      child: PlannedStopsBar(raceLaps: _raceLaps, stopLaps: _fittedStopLaps),
+    ),
+  );
+
+  /// Places the stops in the dialog. The first time they start evenly spaced:
+  /// as many as the rules require, at least one.
+  Future<void> _editStops() async {
+    final raceLaps = _raceLaps;
+    final mandatory = _mandatoryStops;
+    final laps = await PitStopsDialog.show(
+      context,
+      raceLaps: raceLaps,
+      initialLaps: _stopLaps.isEmpty
+          ? evenStopLaps(raceLaps, mandatory < 1 ? 1 : mandatory)
+          : _fittedStopLaps,
+      mandatoryStops: mandatory,
+    );
+    if (laps == null || !mounted) return;
+    setState(() {
+      _stopLaps = laps;
+      _stopLapsRaceLaps = raceLaps;
+      _pitStrategy = laps.isEmpty ? PitStrategy.automatic : PitStrategy.manual;
+    });
   }
 
   Widget _pitStrategySelector() => SegmentedButton<PitStrategy>(
@@ -471,29 +530,23 @@ class RaceSettingsPanelState extends State<RaceSettingsPanel> {
       ButtonSegment(value: PitStrategy.manual, label: Text('MY LAPS')),
     ],
     selected: {_pitStrategy},
-    onSelectionChanged: (selection) =>
-        setState(() => _pitStrategy = selection.first),
+    onSelectionChanged: (selection) {
+      if (selection.first == PitStrategy.manual) {
+        // The strategy changes when the dialog is confirmed.
+        _editStops();
+      } else {
+        setState(() => _pitStrategy = PitStrategy.automatic);
+      }
+    },
   );
 
-  Widget _stopLapsField() => TextField(
-    key: const Key('stop-laps'),
-    controller: _stopLapsController,
-    // Decimal: some number pads have no separator key without it.
-    keyboardType: const TextInputType.numberWithOptions(decimal: true),
-    decoration: const InputDecoration(
-      labelText: 'Stop laps',
-      hintText: '5, 12',
-    ),
-    onChanged: (_) => setState(() {}),
-  );
-
-  /// Stops the race rules require; 0 when free. The driver's own laps already
-  /// cover them.
+  /// Stops the race rules require; 0 when free. The driver's own stops are
+  /// never fewer.
   Widget _mandatoryStopsField() => TextField(
     key: const Key('mandatory-stops'),
     controller: _mandatoryStopsController,
-    enabled: !_manualStops,
     keyboardType: TextInputType.number,
+    onChanged: (_) => setState(() {}),
     decoration: const InputDecoration(labelText: 'Mandatory stops'),
   );
 
@@ -644,13 +697,9 @@ class RaceSettingsPanelState extends State<RaceSettingsPanel> {
         tyreOptimalMax: _tyreOptimalMax.round(),
         tyreHotMax: _tyreHotMax.round(),
         audioMode: _audioMode,
-        mandatoryStops: _readInt(
-          _mandatoryStopsController.text,
-          original.mandatoryStops,
-          minimum: 0,
-        ).clamp(0, AppConfig.maxMandatoryStops),
+        mandatoryStops: _mandatoryStops,
         pitStrategy: _pitStrategy,
-        manualStopLaps: AppConfig.parseStopLaps(_stopLapsController.text),
+        manualStopLaps: _manualStops ? _fittedStopLaps : _stopLaps,
       ),
     );
 

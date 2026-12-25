@@ -145,7 +145,21 @@ basta, la sosta viene anticipata; se cadrebbe prima di metà strada dalla
 precedente è una sosta in più e quella scelta resta. La stessa regola di metà
 strada decide se una sosta fatta in anticipo vale come quella programmata. Un
 giro scelto e passato senza fermarsi decade. Finite le soste scelte, decide
-il carburante. Funziona anche senza consumo (gare con consumo a zero: `P`
+il carburante. Si piazzano in `PitStopsDialog` (si apre con MY LAPS o
+toccando l'anteprima in Settings), sulla stessa `RaceProgressBar` della gara
+(`planning: true`: maniglie P1, P2…, sotto la linea i numeri dei giri, a
+intervalli regolari se non ci stanno, sempre quelli delle soste) lunga quanto i giri
+dichiarati in Settings. Partono a distanza regolare (tante quante le soste
+obbligatorie, almeno una), ADD STOP ne aggiunge, si trascinano, REMOVE toglie
+quella selezionata, EVEN SPACING le ridistribuisce. Regole in
+`lib/app/config/stop_laps.dart`: mai due sullo stesso giro né sull'ultimo,
+massimo 10, mai meno delle soste obbligatorie (REMOVE si ferma lì; se
+aumentano, le mancanti si aggiungono). Finché sono regolari aggiungere o togliere ridistribuisce; dopo
+uno spostamento la nuova va a metà dello stint più lungo. In Settings le
+soste regolari seguono i giri dichiarati quando cambiano. Se i giri
+dichiarati, o quelli mandati dal gioco, non bastano più per le soste scelte,
+`fitStopLaps` ne tiene lo stesso numero a distanza regolare. Provato e
+scartato: campo di testo con i giri separati da virgola. Funziona anche senza consumo (gare con consumo a zero: `P`
 sulla barra, senza litri) e nel giro 1 su pista sconosciuta. L'elenco vuoto
 vale come AUTOMATIC. L'impostazione resta per le gare successive.
 

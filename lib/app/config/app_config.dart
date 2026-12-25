@@ -111,17 +111,6 @@ class AppConfig {
       ? manualStopLaps
       : const <int>[];
 
-  /// Lap numbers in [text], whatever separates them, sorted, no repeats.
-  static List<int> parseStopLaps(String text) {
-    final laps = RegExp(r'\d+')
-        .allMatches(text)
-        .map((match) => int.tryParse(match[0]!) ?? 0)
-        .where((lap) => lap > 0)
-        .toSet()
-        .toList();
-    return List<int>.unmodifiable(laps..sort());
-  }
-
   /// Track picked in Settings or recognised from the start line: GT7 course
   /// id from the track list, null when unknown.
   final int? trackId;
@@ -277,7 +266,10 @@ class AppConfig {
         orElse: () => defaults.pitStrategy,
       ),
       manualStopLaps: switch (json['manualStopLaps']) {
-        final List<Object?> laps => parseStopLaps(laps.join(' ')),
+        final List<Object?> laps => List<int>.unmodifiable(
+          laps.whereType<int>().where((lap) => lap > 0).toSet().toList()
+            ..sort(),
+        ),
         _ => defaults.manualStopLaps,
       },
       trackId: switch (json['trackId']) {

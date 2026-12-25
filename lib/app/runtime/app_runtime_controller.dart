@@ -11,6 +11,7 @@ import 'package:ps_discovery/ps_discovery.dart';
 import '../audio/race_audio.dart';
 import '../config/app_config.dart';
 import '../config/app_config_service.dart';
+import '../config/stop_laps.dart';
 import '../telemetry/race_telemetry_processor.dart';
 import '../telemetry/raw_telemetry_logger.dart';
 import '../telemetry/replay_telemetry_gateway.dart';
@@ -563,14 +564,21 @@ class AppRuntimeController extends ChangeNotifier with WidgetsBindingObserver {
   void _updateRaceModel(Gt7TelemetryPacket packet) {
     final config = configService.config;
     _race.raceType = config.raceType;
-    _race.raceLaps = packet.totalLaps > 0
-        ? packet.totalLaps
-        : config.targetLaps;
+    final gameLaps = packet.totalLaps;
+    _race.raceLaps = gameLaps > 0 ? gameLaps : config.targetLaps;
     _race.raceTimeMs = config.targetRaceTime.inMilliseconds.toDouble();
     _race.pitLaneTimeMs = config.pitLaneTime.inMilliseconds.toDouble();
     _race.fuelReserveLaps = config.fuelReservePercent / 100;
     _race.mandatoryStops = config.mandatoryStops;
-    _race.manualStopLaps = config.activeStopLaps;
+    // The stops were placed on the laps declared in Settings: a race that
+    // turns out shorter keeps as many, spaced over its real length.
+    _race.manualStopLaps = gameLaps > 0
+        ? fitStopLaps(
+            config.activeStopLaps,
+            gameLaps,
+            atLeast: config.mandatoryStops,
+          )
+        : config.activeStopLaps;
     _applyTrack();
     // tankCapacity and currentFuelLevel are owned by RaceTelemetryProcessor and
     // Race.recordFuel, so the consumption window sees every reading once.

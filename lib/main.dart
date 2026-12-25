@@ -10,8 +10,8 @@ void main() async {
   UiConstants.packageInfo = PackageInfo(
     appName: "GT7 Tactician",
     packageName: "it.pasqc.gt7_tactician",
-    buildNumber: "13",
-    version: "0.6.0",
+    buildNumber: "14",
+    version: "0.6.1",
   );
 
   // Set system UI configuration but don't await to avoid blocking app startup
